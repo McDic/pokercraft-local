@@ -511,6 +511,22 @@
   background: transparent !important;
 }
 
+/* Footer. It follows the content rather than sticking to the screen bottom with margin-top: auto:
+   .app's min-height is 100vh plus padding, so the very bottom of .app sits below the fold. */
+.app-footer {
+  padding-top: 2rem;
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.app-footer a {
+  color: #888;
+}
+
+.app-footer a:hover {
+  color: #646cff;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
   .app {

@@ -303,6 +303,12 @@ function App() {
         }}
         onCancel={() => setPendingExport(null)}
       />
+
+      <footer className="app-footer">
+        {/* privacy.html is a static file in public/. GitHub Pages also serves it at /privacy,
+            but the Vite dev server only knows the .html name. */}
+        <a href="/privacy.html">{t('footer.privacy')}</a>
+      </footer>
     </div>
   )
 }
