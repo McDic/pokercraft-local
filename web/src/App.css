@@ -497,6 +497,28 @@
   margin: 0;
 }
 
+/* Ad slot. The min-height reserves a banner's space so nothing jumps when the ad arrives. */
+.ad-slot {
+  margin: 2rem 0 1rem;
+  min-height: 90px;
+}
+
+/* AdSense marks a unit it could not fill with data-ad-status="unfilled". Collapse the whole
+   slot rather than leave a blank gap. */
+.ad-slot:has(> ins.adsbygoogle[data-ad-status='unfilled']) {
+  display: none;
+}
+
+.ad-slot-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #555;
+  border-radius: 8px;
+  color: #888;
+  font-size: 0.875rem;
+}
+
 /* Loading State */
 .loading-screen {
   display: flex;
