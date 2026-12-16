@@ -6,6 +6,7 @@
   "header.export.tooltip": "Export the active tab's charts as HTML",
   "header.export.tooltipDisabled": "Load data to enable export",
   "header.github": "GitHub",
+  "footer.privacy": "Privacy Policy",
   "header.language": "Language",
   "header.devBuild": "dev build",
 
