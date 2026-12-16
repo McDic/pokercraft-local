@@ -6,7 +6,9 @@ This is a customized visualization tool using downloaded data from Pokercraft in
 
 **[Launch Pokercraft Local Web App](https://pokercraft.mcdic.net)**
 
-No installation required - runs entirely in your browser using WebAssembly. Your data stays on your device and is never uploaded anywhere.
+No installation required - runs entirely in your browser using WebAssembly. Pokercraft Local never uploads your poker play data (tournament summaries and hand histories): it is processed on your device and stays there.
+
+The site does show ads through Google AdSense, which loads Google's ad scripts and uses cookies to serve ads. See [how Google uses information from sites that use its services](https://policies.google.com/technologies/partner-sites).
 
 ## Demo
 
