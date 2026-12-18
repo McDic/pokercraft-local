@@ -260,16 +260,17 @@ export async function collectAllInDataAsync(
  * calculation errored. Both are distinct from a valid neutral score of 0 —
  * callers must not treat them as neutral luck.
  */
-export type LuckScore = LuckScores | 'no-data' | 'failed'
+export type LuckScore = LuckScoreRange | 'no-data' | 'failed'
 
 /**
- * The luck score the core works out (`LuckScores` in the WASM module), as plain numbers.
- * The win count is a whole number, so many runs of the cards tie with any result: `lower`
- * counts every tie as having beaten you, `upper` none of them (the only score this chart
- * showed before), and `middle`, the one to show, half of them. Infinite at the ends of the
- * range: `lower` when nothing could have done worse, `upper` when nothing could have done better.
+ * The luck scores the core works out, copied out of the WASM module's `LuckScores` object (which
+ * has to be freed) as plain numbers. The win count is a whole number, so many runs of the cards
+ * tie with any result: `lower` counts every tie as having beaten you, `upper` none of them (the
+ * only score this chart showed before), and `middle`, the one to show, half of them. Any of them
+ * can be infinite: `lower` when nothing could have done worse, `upper` when nothing could have
+ * done better, and all three for a result rarer than about 1 in 10^15.
  */
-export interface LuckScores {
+export interface LuckScoreRange {
   lower: number
   middle: number
   upper: number
@@ -302,10 +303,14 @@ export async function calculateLuckScore(allInData: AllInHandData[]): Promise<Lu
   }
 }
 
-/** A luck score to two decimals; the ends of the range can be infinite. */
+/**
+ * A luck score to two decimals; it can be infinite. A score a hair below 0 reads 0.00, not -0.00:
+ * floating-point noise leaves a result right on expectation at about -3e-16.
+ */
 function formatLuck(score: number): string {
-  if (Number.isFinite(score)) return score.toFixed(2)
-  return score > 0 ? '∞' : '-∞'
+  if (!Number.isFinite(score)) return score > 0 ? '∞' : '-∞'
+  const text = score.toFixed(2)
+  return text === '-0.00' ? '0.00' : text
 }
 
 /**

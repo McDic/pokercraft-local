@@ -588,9 +588,14 @@ impl HUPreflopEquityCache {
 /// - `lower` counts every tie as having done better than you: `Pr(W < w)`.
 /// - `upper` counts every tie as having done worse: `Pr(W <= w)`. This was the only score before.
 /// - `middle` counts half of them each way, `Pr(W < w) + Pr(W = w) / 2` (the mid-p value). It sits
-///   near 0 for a result on expectation (exactly 0 when the chances are symmetric, as 5 of 10
-///   coinflips are), and it is finite whenever the result is possible, winning every all-in
-///   included.
+///   near 0 for a result on expectation (0 up to rounding when the chances are symmetric, as 5 of
+///   10 coinflips are). Winning every all-in, or losing every one, does not make it infinite, as it
+///   does `upper` or `lower`.
+///
+/// Each is infinite once its probability is within floating-point noise (about 1e-15) of 0 or 1:
+/// `lower` is -inf when nothing could have done worse, `upper` +inf when nothing could have done
+/// better, and all three are infinite for a result rarer than about 1 in 10^15 (losing 30
+/// all-ins at 70%, say).
 ///
 /// A split (a fractional result, like half of a chopped pot) falls between whole win counts.
 /// Instead of rounding the total down, which made a hair under a whole number lose a whole win,
@@ -830,7 +835,6 @@ impl LuckCalculator {
             .map_err(|e| JsValue::from_str(&e.to_string()))
     }
 
-    /// Calculate the Luck-score of the results.
     /// The luck scores of the results: lower, middle and upper (see `LuckScores`).
     #[wasm_bindgen(js_name = luckScores)]
     pub fn luck_scores_wasm(&self) -> Result<LuckScores, JsValue> {

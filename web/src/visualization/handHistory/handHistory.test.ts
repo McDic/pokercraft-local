@@ -197,6 +197,14 @@ describe('all-in equity luck score text', () => {
     })
   })
 
+  it('reads a score a hair below 0 as 0.00, not -0.00', () => {
+    // A result right on expectation comes out of the core at about -3e-16.
+    const onExpectation = luckValues({ lower: -0.004, middle: -2.78e-16, upper: 0.3 })
+    expect(onExpectation.score).toEqual({ score: '0.00', tail: '50.0' })
+    expect(onExpectation.range).toEqual({ lower: '0.00', upper: '0.30' })
+    expect(luckValues({ lower: -0.3, middle: -0.006, upper: 0.3 }).score?.score).toBe('-0.01')
+  })
+
   it('shows no score and no range when there is none', () => {
     for (const none of ['no-data', 'failed'] as const) {
       const { score, range, text } = luckValues(none)
