@@ -17,6 +17,7 @@ import {
   DeepDiveCharts,
   ConfirmModal,
   ErrorBoundary,
+  AdSlot,
 } from './components'
 
 // Hooks
@@ -26,6 +27,12 @@ import { useAnalysisWorker } from './hooks/useAnalysisWorker'
 import { generateExportHTML, downloadHTML, type ExportChart } from './export/htmlExport'
 import type { SituationExport } from './export/situationPayload'
 import type { TranslationKey } from './i18n'
+
+/**
+ * `data-ad-slot` of the AdSense Display ad unit below the charts. `null` until the unit is
+ * created in AdSense: production renders no ad until then, and the dev server shows a placeholder.
+ */
+const BOTTOM_AD_SLOT: string | null = null
 
 /** Local timestamp `YYYY-MM-DD_HH-MM-SS` for export filenames (colon-free for all OSes). */
 function exportTimestamp(): string {
@@ -290,6 +297,12 @@ function App() {
           <DeepDiveCharts tournaments={tournaments} handHistories={handHistories} />
         </ErrorBoundary>
       </div>
+
+      {/* Outside the tab panels: a hidden panel is zero-width, and AdSense rejects a zero-width
+          slot. Below the charts, away from the upload zone and tab buttons, because AdSense bans
+          placements that invite accidental clicks. Only once there is analysis on the page,
+          because AdSense does not allow ads on screens without content. */}
+      {(tournaments.length > 0 || handHistories.length > 0) && <AdSlot slot={BOTTOM_AD_SLOT} />}
 
       <ConfirmModal
         open={pendingExport !== null}

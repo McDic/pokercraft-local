@@ -497,6 +497,30 @@
   margin: 0;
 }
 
+/* Ad slot. No reserved height: it is the last thing on the page, so nothing below it can jump,
+   and a reserved height would stay as a blank band whenever the loader is blocked. */
+.ad-slot {
+  margin: 2rem 0 1rem;
+}
+
+/* AdSense marks a unit it could not fill with data-ad-status="unfilled". Collapse the whole
+   slot rather than leave a blank gap. */
+.ad-slot:has(> ins.adsbygoogle[data-ad-status='unfilled']) {
+  display: none;
+}
+
+/* Dev only: a horizontal banner's height, so the layout can be judged. */
+.ad-slot-placeholder {
+  min-height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #555;
+  border-radius: 8px;
+  color: #888;
+  font-size: 0.875rem;
+}
+
 /* Loading State */
 .loading-screen {
   display: flex;
