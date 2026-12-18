@@ -4,7 +4,7 @@
  * Falls back to full calculation for other cases
  */
 
-import init, { EquityResult, LuckCalculator, HUPreflopEquityCache } from '../wasm/pokercraft_wasm'
+import init, { EquityResult, HUPreflopEquityCache } from '../wasm/pokercraft_wasm'
 
 export interface EquityWorkerInput {
   type: 'calculate'
@@ -35,7 +35,6 @@ export interface EquityWorkerResult {
     actualResult: number
     communityAtAllIn: string[]
   }[]
-  luckScore: number
   stats: {
     cacheHits: number
     cacheMisses: number
@@ -147,7 +146,6 @@ self.onmessage = async (event: MessageEvent<EquityWorkerInput>) => {
     const cache = await ensurePreflopCache()
 
     const results: EquityWorkerResult['data'] = []
-    const luckCalc = new LuckCalculator()
 
     for (let i = 0; i < hands.length; i++) {
       const h = hands[i]
@@ -168,12 +166,6 @@ self.onmessage = async (event: MessageEvent<EquityWorkerInput>) => {
           actualResult: h.actualResult,
           communityAtAllIn: h.communityAtAllIn,
         })
-
-        try {
-          luckCalc.addResult(equity, h.actualResult)
-        } catch {
-          // Skip invalid luck results
-        }
       }
 
       // Post progress every 5 hands
@@ -186,18 +178,9 @@ self.onmessage = async (event: MessageEvent<EquityWorkerInput>) => {
       }
     }
 
-    let luckScore = 0
-    try {
-      luckScore = luckCalc.luckScore()
-    } catch {
-      // Luck calculation failed
-    }
-    luckCalc.free()
-
     self.postMessage({
       type: 'result',
       data: results,
-      luckScore,
       stats: {
         cacheHits,
         cacheMisses,

@@ -207,7 +207,7 @@
   "chart.allInEquity.name": "올인 에퀴티",
   "chart.allInEquity.caption.scope": "모든 플레이어의 카드가 공개된 올인 쇼다운만 대상입니다 (프리플랍·플랍·턴 올인). 위쪽: 올인들이 에퀴티 구간별로 몇 번씩 있었는지 승/무/패로 나눕니다.",
   "chart.allInEquity.caption.diagonal": "아래쪽: 구간별 실제 승/무/패 비율입니다 — 표본이 크면 점선 대각선에 가까워야 합니다 (에퀴티 X% ≈ X% 확률로 승리). 선 위의 막대는 카드값보다 잘 풀린 구간, 아래는 못 풀린 구간입니다.",
-  "chart.allInEquity.caption.luck": "행운 지수는 z-점수입니다: 실제 올인 결과가 에퀴티가 예측한 값에서 몇 표준편차나 벗어났는지를 나타냅니다 (승리 횟수를 정확히 모델링한 뒤 정규분포에 대응시킵니다). 양수면 에퀴티보다 잘 풀린 것, 음수면 못 풀린 것이며, '상위 X%'는 그 값이 종형 곡선에서 어디에 있는지입니다.",
+  "chart.allInEquity.caption.luck": "행운 지수는 z-점수입니다: 실제 올인 결과가 에퀴티가 예측한 값에서 몇 표준편차나 벗어났는지를 나타냅니다 (승리 횟수를 정확히 모델링한 뒤 정규분포에 대응시킵니다). 양수면 에퀴티보다 잘 풀린 것, 음수면 못 풀린 것이며, '상위 X%'는 그 값이 종형 곡선에서 어디에 있는지입니다. 카드가 어떻게 나왔어도 나와 같은 승리 횟수로 끝나는 경우가 많아, 점수는 범위로 나옵니다: 아래쪽 끝은 그런 동률을 모두 나보다 잘 된 경우로, 위쪽 끝은 하나도 그렇지 않은 경우로 세며, 표시되는 점수는 절반씩 셉니다. 올인이 적을수록 범위가 넓습니다.",
   "chart.allInEquity.title": "올인 에퀴티 분석",
   "chart.allInEquity.noData": "상대 카드가 공개된 올인 핸드가 없습니다",
   "chart.allInEquity.legend.won": "히어로 승리",
@@ -225,6 +225,7 @@
   "chart.allInEquity.luck.noData": "올인 데이터 없음",
   "chart.allInEquity.luck.failed": "행운 지수 계산 실패",
   "chart.allInEquity.luck.score": "행운 지수: {{score}} (상위 {{tail}}%)",
+  "chart.allInEquity.luck.range": "범위: {{lower}} ~ {{upper}}",
   "chart.allInEquity.annotation.summary": "올인 {{total}}회 | {{luck}}",
 
   "export.title": "Pokercraft Local - 내보낸 차트",

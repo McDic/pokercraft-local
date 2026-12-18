@@ -579,6 +579,38 @@ impl HUPreflopEquityCache {
     }
 }
 
+/// Luck scores of a set of all-in results: how far the results ran from what the equities
+/// promised, each as a standard normal quantile (a z-score; `+2` is a result only about 2.3% of
+/// the ways the cards could have run would beat).
+///
+/// The number of all-ins won, `W`, is a whole number, so many runs of the cards tie with any
+/// result, and "the share of runs that did no better than you" is a range, not one number:
+/// - `lower` counts every tie as having done better than you: `Pr(W < w)`.
+/// - `upper` counts every tie as having done worse: `Pr(W <= w)`. This was the only score before.
+/// - `middle` counts half of them each way, `Pr(W < w) + Pr(W = w) / 2` (the mid-p value). It sits
+///   near 0 for a result on expectation (exactly 0 when the chances are symmetric, as 5 of 10
+///   coinflips are), and it is finite whenever the result is possible, winning every all-in
+///   included.
+///
+/// A split (a fractional result, like half of a chopped pot) falls between whole win counts.
+/// Instead of rounding the total down, which made a hair under a whole number lose a whole win,
+/// each whole count is spread evenly over the half win either side of it: the scores of a
+/// fractional total fall between those of its neighbours, and for a whole total they are exactly
+/// the three above.
+#[cfg_attr(feature = "wasm", wasm_bindgen)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LuckScores {
+    /// Every tie counted as having done better than you: the least flattering reading.
+    #[cfg_attr(feature = "wasm", wasm_bindgen(readonly))]
+    pub lower: f64,
+    /// Half of the ties counted each way: the score to show.
+    #[cfg_attr(feature = "wasm", wasm_bindgen(readonly))]
+    pub middle: f64,
+    /// Every tie counted as having done worse than you: the most flattering reading.
+    #[cfg_attr(feature = "wasm", wasm_bindgen(readonly))]
+    pub upper: f64,
+}
+
 /// Luck calculator using equity values and results.
 /// Results have two `f64` values: equity (0.0 ~ 1.0) and win/lose (0.0 ~ 1.0).
 /// Win/lose is represented as `1.0` for win and `0.0` for lose.
@@ -628,22 +660,49 @@ impl LuckCalculator {
             .sum::<f64>()
     }
 
-    /// Calculate the Luck-score of the results.
-    /// `Luck = sign(actual - expected) * GaussianCDF^{-1}(1 - p_tail)`
-    pub fn luck_score(&self) -> Option<f64> {
-        let (_upper, lower, _two_sided) = match self.tails() {
-            Some(tails) => tails,
-            None => return None,
-        };
-        let guassian = Normal::new(0.0, 1.0).unwrap();
+    /// The luck scores of the results (see [`LuckScores`]), or `None` without results.
+    pub fn luck_scores(&self) -> Option<LuckScores> {
+        let ps: Vec<f64> = self.get_all_equity_iter().copied().collect();
+        if ps.is_empty() {
+            return None;
+        }
+        let pmf = Self::poisson_binomial_pmf(&ps);
+        let won = self.actual_wincount();
+        let score = |t: f64| Self::gaussian_quantile(Self::smoothed_cdf(&pmf, t));
+        Some(LuckScores {
+            lower: score(won - 0.5),
+            middle: score(won),
+            upper: score(won + 0.5),
+        })
+    }
+
+    /// `Pr(W + U <= t)`, where `pmf[k] = Pr(W = k)` and `U` is uniform on `[-1/2, 1/2]`: the win
+    /// count with each whole number spread evenly over the half win either side of it.
+    /// At `w + 1/2` this is `Pr(W <= w)`, at `w - 1/2` it is `Pr(W < w)`, and it is linear in
+    /// between, so at `w` it is `Pr(W < w) + Pr(W = w) / 2`.
+    fn smoothed_cdf(pmf: &[f64], t: f64) -> f64 {
+        let shifted = t + 0.5;
+        if shifted <= 0.0 {
+            return 0.0;
+        }
+        let k = shifted.floor() as usize;
+        if k >= pmf.len() {
+            return 1.0;
+        }
+        let below: f64 = pmf[..k].iter().sum();
+        (below + (shifted - k as f64) * pmf[k]).clamp(0.0, 1.0)
+    }
+
+    /// The standard normal quantile of `p`; infinite when `p` is within floating-point noise of 0
+    /// or 1.
+    fn gaussian_quantile(p: f64) -> f64 {
         const EPS: f64 = 1e-15;
-        if lower < EPS {
-            Some(f64::NEG_INFINITY)
-        } else if lower < 1.0 - EPS {
-            let luck = guassian.inverse_cdf(lower);
-            Some(luck)
+        if p < EPS {
+            f64::NEG_INFINITY
+        } else if p < 1.0 - EPS {
+            Normal::new(0.0, 1.0).unwrap().inverse_cdf(p)
         } else {
-            Some(f64::INFINITY)
+            f64::INFINITY
         }
     }
 
@@ -772,12 +831,11 @@ impl LuckCalculator {
     }
 
     /// Calculate the Luck-score of the results.
-    #[wasm_bindgen(js_name = luckScore)]
-    pub fn luck_score_wasm(&self) -> Result<f64, JsValue> {
-        match self.luck_score() {
-            Some(luck) => Ok(luck),
-            None => Err(JsValue::from_str("Cannot calculate Luck-score")),
-        }
+    /// The luck scores of the results: lower, middle and upper (see `LuckScores`).
+    #[wasm_bindgen(js_name = luckScores)]
+    pub fn luck_scores_wasm(&self) -> Result<LuckScores, JsValue> {
+        self.luck_scores()
+            .ok_or_else(|| JsValue::from_str("Cannot calculate Luck-score"))
     }
 }
 
@@ -844,6 +902,22 @@ mod tests {
         );
     }
 
+    /// Asserts the lower, middle and upper luck scores (infinite ones by sign).
+    fn assert_luck(calc: &LuckCalculator, lower: f64, middle: f64, upper: f64) {
+        let scores = calc.luck_scores().unwrap();
+        for (got, want) in [
+            (scores.lower, lower),
+            (scores.middle, middle),
+            (scores.upper, upper),
+        ] {
+            if want.is_infinite() {
+                assert_eq!(got, want);
+            } else {
+                assert_almost_equal(got, want);
+            }
+        }
+    }
+
     #[test]
     fn test_tails() -> Result<(), PokercraftLocalError> {
         let mut luck_calc = LuckCalculator::new();
@@ -851,8 +925,8 @@ mod tests {
         let (upper, lower, _) = luck_calc.tails().unwrap();
         assert_almost_equal(upper, 0.3);
         assert_almost_equal(lower, 1.0);
-        let luck = luck_calc.luck_score().unwrap();
-        assert!(luck.is_infinite() && luck.is_sign_positive());
+        // Pr(W < 1) = 0.7, Pr(W < 1) + Pr(W = 1) / 2 = 0.85, Pr(W <= 1) = 1.
+        assert_luck(&luck_calc, 0.5244, 1.0364, f64::INFINITY);
 
         let mut luck_calc = LuckCalculator::new();
         luck_calc.add_result(0.2, 1.0)?;
@@ -860,8 +934,8 @@ mod tests {
         let (upper, lower, _) = luck_calc.tails().unwrap();
         assert_almost_equal(upper, 0.6);
         assert_almost_equal(lower, 0.9);
-        let luck = luck_calc.luck_score().unwrap();
-        assert_almost_equal(luck, 1.2816);
+        // Pr(W = k) = 0.4, 0.5, 0.1: 0.4, 0.65 and 0.9 at one win.
+        assert_luck(&luck_calc, -0.2533, 0.3853, 1.2816);
 
         let mut luck_calc = LuckCalculator::new();
         luck_calc.add_result(0.2, 1.0)?;
@@ -870,8 +944,59 @@ mod tests {
         let (upper, lower, _) = luck_calc.tails().unwrap();
         assert_almost_equal(upper, 0.5);
         assert_almost_equal(lower, 0.92);
-        let luck = luck_calc.luck_score().unwrap();
-        assert_almost_equal(luck, 1.405);
+        // Pr(W = k) = 0.08, 0.42, 0.42, 0.08: 0.5, 0.71 and 0.92 at two wins.
+        assert_luck(&luck_calc, 0.0, 0.5534, 1.4051);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_luck_scores() -> Result<(), PokercraftLocalError> {
+        assert_eq!(LuckCalculator::new().luck_scores(), None);
+
+        // Right on expectation: the middle is 0, the bounds either side of it.
+        let mut luck_calc = LuckCalculator::new();
+        for i in 0..10 {
+            luck_calc.add_result(0.5, if i < 5 { 1.0 } else { 0.0 })?;
+        }
+        assert_luck(&luck_calc, -0.3135, 0.0, 0.3135);
+
+        // One all-in lost at 10%: nothing does worse, so the lower bound is -inf, but the
+        // upper bound reads it as lucky. The middle is a little unlucky.
+        let mut luck_calc = LuckCalculator::new();
+        luck_calc.add_result(0.1, 0.0)?;
+        assert_luck(&luck_calc, f64::NEG_INFINITY, -0.1257, 1.2816);
+
+        // Winning every all-in: only the upper bound is infinite.
+        let mut luck_calc = LuckCalculator::new();
+        luck_calc.add_result(0.8, 1.0)?;
+        assert_luck(&luck_calc, -0.8416, 0.2533, f64::INFINITY);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_luck_scores_with_splits() -> Result<(), PokercraftLocalError> {
+        // Two coinflips, Pr(W = k) = 0.25, 0.5, 0.25. A win and a half falls halfway between one
+        // win and two: the middle is Pr(W <= 1) = 0.75, the bounds the middles of 1 and 2 wins.
+        let mut luck_calc = LuckCalculator::new();
+        luck_calc.add_result(0.5, 1.0)?;
+        luck_calc.add_result(0.5, 0.5)?;
+        assert_luck(&luck_calc, 0.0, 0.6745, 1.1503);
+
+        // A total a hair under a whole number no longer loses a whole win. Four coinflips, two
+        // of them split: two wins in all is right on expectation.
+        let middle = |actual: f64| -> Result<f64, PokercraftLocalError> {
+            let mut luck_calc = LuckCalculator::new();
+            luck_calc.add_result(0.5, 1.0)?;
+            luck_calc.add_result(0.5, 0.0)?;
+            luck_calc.add_result(0.5, 0.5)?;
+            luck_calc.add_result(0.5, actual)?;
+            Ok(luck_calc.luck_scores().unwrap().middle)
+        };
+        assert!((middle(0.4999)? - middle(0.5)?).abs() < 1e-3);
+        assert!((middle(0.5001)? - middle(0.5)?).abs() < 1e-3);
+        assert_almost_equal(middle(0.5)?, 0.0);
 
         Ok(())
     }
