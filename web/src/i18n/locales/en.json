@@ -207,7 +207,7 @@
   "chart.allInEquity.name": "All-In Equity",
   "chart.allInEquity.caption.scope": "Only all-in showdowns where every player's cards are known (all-ins on preflop, flop, or turn). Top: how many of your all-ins fell in each equity bucket, split won / chopped / lost.",
   "chart.allInEquity.caption.diagonal": "Bottom: your actual win/chop/loss rate per bucket — over a large sample it should hug the dashed diagonal (X% equity ≈ winning X% of the time). Bars above the line are spots you ran better than your cards deserved, below is worse.",
-  "chart.allInEquity.caption.luck": "The Luck Score is a z-score: how many standard deviations your actual all-in results landed from what your equities predicted (your win count is modelled exactly, then placed on a Gaussian). Positive means you've run above your equity, negative below; \"Top X%\" is where that falls on the bell curve.",
+  "chart.allInEquity.caption.luck": "The Luck Score is a z-score: how many standard deviations your actual all-in results landed from what your equities predicted (your win count is modelled exactly, then placed on a Gaussian). Positive means you've run above your equity, negative below; \"Top X%\" is where that falls on the bell curve. Many runs of the cards end with the same number of wins as yours, so the score is a range: its low end counts all of those ties as having beaten you, its high end counts none, and the score shown counts half. The fewer your all-ins, the wider the range.",
   "chart.allInEquity.title": "All-in Equity Analysis",
   "chart.allInEquity.noData": "No all-in hands found with known opponent cards",
   "chart.allInEquity.legend.won": "Hero Won",
@@ -225,6 +225,7 @@
   "chart.allInEquity.luck.noData": "No all-in data",
   "chart.allInEquity.luck.failed": "Luck Score calculation failed",
   "chart.allInEquity.luck.score": "Luck Score: {{score}} (Top {{tail}}%)",
+  "chart.allInEquity.luck.range": "Range: {{lower}} to {{upper}}",
   "chart.allInEquity.annotation.summary": "{{total}} all-ins | {{luck}}",
 
   "export.title": "Pokercraft Local - Exported Charts",

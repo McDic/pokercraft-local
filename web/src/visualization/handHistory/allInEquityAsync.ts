@@ -255,12 +255,26 @@ export async function collectAllInDataAsync(
  * Recomputes from the entire data set so incremental updates reflect every
  * loaded hand, not just the most recently added batch.
  *
- * Returns a numeric score, or a sentinel string for the unavailable cases:
+ * Returns the scores, or a sentinel string for the unavailable cases:
  * `'no-data'` when there are no all-in hands and `'failed'` when the WASM
  * calculation errored. Both are distinct from a valid neutral score of 0 —
  * callers must not treat them as neutral luck.
  */
-export type LuckScore = number | 'no-data' | 'failed'
+export type LuckScore = LuckScoreRange | 'no-data' | 'failed'
+
+/**
+ * The luck scores the core works out, copied out of the WASM module's `LuckScores` object (which
+ * has to be freed) as plain numbers. The win count is a whole number, so many runs of the cards
+ * tie with any result: `lower` counts every tie as having beaten you, `upper` none of them (the
+ * only score this chart showed before), and `middle`, the one to show, half of them. Any of them
+ * can be infinite: `lower` when nothing could have done worse, `upper` when nothing could have
+ * done better, and all three for a result rarer than about 1 in 10^15.
+ */
+export interface LuckScoreRange {
+  lower: number
+  middle: number
+  upper: number
+}
 
 export async function calculateLuckScore(allInData: AllInHandData[]): Promise<LuckScore> {
   if (allInData.length === 0) return 'no-data'
@@ -275,13 +289,28 @@ export async function calculateLuckScore(allInData: AllInHandData[]): Promise<Lu
         // Skip individual invalid results
       }
     }
-    return luckCalc.luckScore()
+    const scores = luckCalc.luckScores()
+    try {
+      return { lower: scores.lower, middle: scores.middle, upper: scores.upper }
+    } finally {
+      scores.free()
+    }
   } catch (error) {
     console.warn('Luck score calculation failed:', error)
     return 'failed'
   } finally {
     luckCalc.free()
   }
+}
+
+/**
+ * A luck score to two decimals; it can be infinite. A score a hair below 0 reads 0.00, not -0.00:
+ * floating-point noise leaves a result right on expectation at about -3e-16.
+ */
+function formatLuck(score: number): string {
+  if (!Number.isFinite(score)) return score > 0 ? '∞' : '-∞'
+  const text = score.toFixed(2)
+  return text === '-0.00' ? '0.00' : text
 }
 
 /**
@@ -442,9 +471,18 @@ export function createAllInEquityChart(
       : luckScore === 'failed'
         ? t('chart.allInEquity.luck.failed')
         : t('chart.allInEquity.luck.score', {
-            score: luckScore.toFixed(2),
-            tail: (100 * (1 - 1 / (1 + Math.exp(-luckScore * 1.7)))).toFixed(1),
+            score: formatLuck(luckScore.middle),
+            tail: (100 * (1 - 1 / (1 + Math.exp(-luckScore.middle * 1.7)))).toFixed(1),
           })
+  // On a line of its own: an annotation does not wrap, and with the range in it the line runs
+  // off both edges of a phone-width chart.
+  const rangeText =
+    typeof luckScore === 'object'
+      ? t('chart.allInEquity.luck.range', {
+          lower: formatLuck(luckScore.lower),
+          upper: formatLuck(luckScore.upper),
+        })
+      : null
 
   const layout: Partial<Layout> = {
     title: { text: t('chart.allInEquity.title') },
@@ -496,14 +534,18 @@ export function createAllInEquityChart(
     },
     annotations: [
       {
-        text: t('chart.allInEquity.annotation.summary', {
-          total: allInData.length,
-          luck: luckText,
-        }),
+        text:
+          t('chart.allInEquity.annotation.summary', {
+            total: allInData.length,
+            luck: luckText,
+          }) + (rangeText ? `<br>${rangeText}` : ''),
         xref: 'paper',
         yref: 'paper',
         x: 0.5,
-        y: 1.06,
+        // Anchored by its bottom at the top of the upper panel, so the second line grows up into
+        // the space under the title instead of down onto the tallest bar.
+        y: 1,
+        yanchor: 'bottom',
         showarrow: false,
         font: { size: 14 },
       },

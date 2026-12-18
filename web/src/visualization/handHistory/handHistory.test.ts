@@ -4,6 +4,7 @@ import { getChipHistoriesData } from './chipHistories'
 import { getHandUsageHeatmapsData } from './handUsageHeatmaps'
 import { createAllInEquityChart } from './allInEquityAsync'
 import { identityT } from '../../test/i18n'
+import type { Translate } from '../../i18n'
 
 // Helper to create a minimal hand history for testing
 function createMockHandHistory(overrides: Partial<HandHistory> = {}): HandHistory {
@@ -151,10 +152,65 @@ describe('every hand-history chart ships a caption', () => {
           communityAtAllIn: [],
         },
       ],
-      0,
+      { lower: -0.31, middle: 0, upper: 0.31 },
       identityT
     )
     expect(withData.caption.length).toBeGreaterThan(0)
     expect(createAllInEquityChart([], 'no-data', identityT).caption.length).toBeGreaterThan(0)
+  })
+})
+
+describe('all-in equity luck score text', () => {
+  const allIn = {
+    handId: 'h',
+    tournamentId: 1,
+    allInStreet: 'preflop' as const,
+    equity: 0.8,
+    actualResult: 1,
+    communityAtAllIn: [],
+  }
+  /** The values the luck line and the range line were built from, and the annotation. */
+  const luckValues = (scores: Parameters<typeof createAllInEquityChart>[1]) => {
+    const values: Record<string, Record<string, unknown> | undefined> = {}
+    const t = ((key: string, v?: Record<string, unknown>) => {
+      values[key] = v
+      return key
+    }) as unknown as Translate
+    const { layout } = createAllInEquityChart([allIn], scores, t)
+    return {
+      score: values['chart.allInEquity.luck.score'],
+      range: values['chart.allInEquity.luck.range'],
+      text: layout.annotations?.[0]?.text,
+    }
+  }
+
+  it('shows the middle score, with the range it sits in on a line of its own', () => {
+    // One all-in won at 80%: the upper end is infinite, the middle is not.
+    const won = luckValues({ lower: -0.8416, middle: 0.2533, upper: Infinity })
+    expect(won.score).toEqual({ score: '0.25', tail: '39.4' })
+    expect(won.range).toEqual({ lower: '-0.84', upper: '∞' })
+    // An annotation does not wrap: the range is a second line, not more of the first.
+    expect(won.text).toBe('chart.allInEquity.annotation.summary<br>chart.allInEquity.luck.range')
+    expect(luckValues({ lower: -Infinity, middle: -0.1257, upper: 1.2816 }).range).toEqual({
+      lower: '-∞',
+      upper: '1.28',
+    })
+  })
+
+  it('reads a score a hair below 0 as 0.00, not -0.00', () => {
+    // A result right on expectation comes out of the core at about -3e-16.
+    const onExpectation = luckValues({ lower: -0.004, middle: -2.78e-16, upper: 0.3 })
+    expect(onExpectation.score).toEqual({ score: '0.00', tail: '50.0' })
+    expect(onExpectation.range).toEqual({ lower: '0.00', upper: '0.30' })
+    expect(luckValues({ lower: -0.3, middle: -0.006, upper: 0.3 }).score?.score).toBe('-0.01')
+  })
+
+  it('shows no score and no range when there is none', () => {
+    for (const none of ['no-data', 'failed'] as const) {
+      const { score, range, text } = luckValues(none)
+      expect(score).toBeUndefined()
+      expect(range).toBeUndefined()
+      expect(text).toBe('chart.allInEquity.annotation.summary')
+    }
   })
 })
