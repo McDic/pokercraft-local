@@ -14,9 +14,9 @@ use wasm_bindgen::JsCast;
 #[cfg(feature = "wasm")]
 use wasm_bindgen::JsValue;
 
-use crate::card::{Card, Hand, HandRank};
+use crate::card::{Card, Hand};
 use crate::errors::PokercraftLocalError;
-use crate::utils::{FixedSizedCombinationIterator, IterWrapper};
+use crate::evaluator::{CardSet, HandStrength};
 
 /// Result of single equity calculation.
 #[cfg_attr(feature = "wasm", wasm_bindgen)]
@@ -29,160 +29,87 @@ pub struct EquityResult {
     loses: Vec<u64>,
 }
 
+/// The most hands `EquityResult::new` accepts: 23 hands and a full board use 51 cards.
+const MAX_PLAYERS: usize = 23;
+
+/// Win and lose counts, added up over boards.
+struct Tally {
+    /// `wins[i][c]`: player `i` won with `c` other players tied.
+    wins: Vec<Vec<u64>>,
+    loses: Vec<u64>,
+}
+
+impl Tally {
+    fn new(num_players: usize) -> Self {
+        Self {
+            wins: vec![vec![0; num_players]; num_players],
+            loses: vec![0; num_players],
+        }
+    }
+
+    fn merge(mut self, other: Tally) -> Tally {
+        for (mine, theirs) in self.wins.iter_mut().zip(&other.wins) {
+            for (a, b) in mine.iter_mut().zip(theirs) {
+                *a += b;
+            }
+        }
+        for (a, b) in self.loses.iter_mut().zip(&other.loses) {
+            *a += b;
+        }
+        self
+    }
+
+    /// Counts one complete board. `board` and `holes` are card bit masks.
+    fn add_board(&mut self, board: u64, holes: &[u64]) {
+        let mut strengths = [0u32; MAX_PLAYERS];
+        for (strength, &hole) in strengths.iter_mut().zip(holes) {
+            *strength = HandStrength::evaluate(CardSet::from_bits(board | hole)).raw();
+        }
+        let strengths = &strengths[..holes.len()];
+        let best = *strengths.iter().max().expect("at least one player");
+        let winners = strengths.iter().filter(|&&s| s == best).count();
+        for (i, &strength) in strengths.iter().enumerate() {
+            if strength == best {
+                self.wins[i][winners - 1] += 1;
+            } else {
+                self.loses[i] += 1;
+            }
+        }
+    }
+}
+
+/// Calls `visit(chosen, next)` for every way to add `k` cards from `cards[start..]` to the
+/// bit mask `chosen`; `next` is the index after the last card added.
+fn for_each_combination<F: FnMut(u64, usize)>(
+    cards: &[u64],
+    start: usize,
+    k: usize,
+    chosen: u64,
+    visit: &mut F,
+) {
+    if k == 0 {
+        visit(chosen, start);
+        return;
+    }
+    for i in start..cards.len() {
+        if cards.len() - i < k {
+            break;
+        }
+        for_each_combination(cards, i + 1, k - 1, chosen | cards[i], visit);
+    }
+}
+
 impl EquityResult {
-    /// Chain an array of `N` cards and a slice of fixed cards into a 5-card array.
-    /// This is a helper function, do not call this directly.
-    fn chain5<const N: usize>(arr: [Card; N], fixed: &[Card]) -> [Card; 5] {
-        let mut result = [Card::default(); 5];
-        let mut idx = 0;
-        for &card in fixed {
-            result[idx] = card;
-            idx += 1;
-        }
-        for &card in arr.iter() {
-            result[idx] = card;
-            idx += 1;
-        }
-        result
-    }
-
-    /// Get an iterator over all possible 5-card flops.
-    /// This is a helper function, do not call this directly.
-    fn get_flop_iter(
-        remaining_cards: Vec<Card>,
-        fixed_communities: Vec<Card>,
-    ) -> Result<Box<dyn Iterator<Item = [Card; 5]> + Send>, PokercraftLocalError> {
-        match fixed_communities.len() {
-            0 => Ok(Box::new(FixedSizedCombinationIterator::<Card, 5>::new(
-                remaining_cards.into_iter(),
-            ))),
-            1 => Ok(Box::new(
-                FixedSizedCombinationIterator::<Card, 4>::new(remaining_cards.into_iter())
-                    .map(move |arr| Self::chain5(arr, &fixed_communities)),
-            )),
-            2 => Ok(Box::new(
-                FixedSizedCombinationIterator::<Card, 3>::new(remaining_cards.into_iter())
-                    .map(move |arr| Self::chain5(arr, &fixed_communities)),
-            )),
-            3 => Ok(Box::new(
-                FixedSizedCombinationIterator::<Card, 2>::new(remaining_cards.into_iter())
-                    .map(move |arr| Self::chain5(arr, &fixed_communities)),
-            )),
-            4 => Ok(Box::new(
-                FixedSizedCombinationIterator::<Card, 1>::new(remaining_cards.into_iter())
-                    .map(move |arr| Self::chain5(arr, &fixed_communities)),
-            )),
-            5 => Ok(Box::new(std::iter::once(Self::chain5(
-                [Card::default(); 0],
-                &fixed_communities,
-            )))),
-            len => Err(PokercraftLocalError::GeneralError(format!(
-                "Given {} fixed community cards; Cannot generate the 5-cards flop.",
-                len
-            ))),
-        }
-    }
-
-    /// Calculate the win/lose counts for a single board.
-    fn single_board_calculation(
-        communities: [Card; 5],
-        cards_people: &[Hand],
-    ) -> Result<Vec<i32>, PokercraftLocalError> {
-        let mut card7: [Card; 7] = [Card::default(); 7];
-        for (i, card) in communities.into_iter().enumerate() {
-            card7[i] = card;
-        }
-
-        // Get best hand ranks for each person
-        let best_ranks_people = cards_people
-            .iter()
-            .map(|&(c1, c2)| {
-                card7[5] = c1;
-                card7[6] = c2;
-                if let Ok((_, best_rank_this_person)) = HandRank::find_best5(&card7) {
-                    Ok(best_rank_this_person)
-                } else {
-                    Err(PokercraftLocalError::GeneralError(format!(
-                        "Failed to evaluate hand rank: {:?}",
-                        card7
-                    )))
-                }
-            })
-            .collect::<Result<Vec<_>, PokercraftLocalError>>()?;
-
-        // Compare people hand ranks
-        let mut best_rank = &best_ranks_people[0];
-        let mut tied: Vec<usize> = Vec::with_capacity(8);
-        tied.push(0);
-        for (i, rank) in best_ranks_people.iter().enumerate().skip(1) {
-            if rank > best_rank {
-                best_rank = rank;
-                tied = vec![i];
-            } else if rank == best_rank {
-                tied.push(i);
-            }
-        }
-
-        let mut this_result: Vec<i32> = vec![0; cards_people.len()];
-
-        // Increment lose counts for all people
-        // Winners' lose counts will be decremented later
-        for i in 0..cards_people.len() {
-            this_result[i] = -1;
-        }
-
-        // Update win/lose counts
-        let number_of_ties = tied.len() - 1;
-        for &i in tied.iter() {
-            this_result[i] = number_of_ties as i32;
-        }
-
-        Ok(this_result)
-    }
-
-    /// A helper function for `try_fold` in folding results.
-    fn folding_fn(
-        (mut win_acc, mut lose_acc): (Vec<Vec<u64>>, Vec<u64>),
-        res: Result<Vec<i32>, PokercraftLocalError>,
-    ) -> Result<(Vec<Vec<u64>>, Vec<u64>), PokercraftLocalError> {
-        match res {
-            Ok(this_result) => {
-                for (i, &val) in this_result.iter().enumerate() {
-                    if val >= 0 {
-                        win_acc[i][val as usize] += 1;
-                    } else {
-                        lose_acc[i] += 1;
-                    }
-                }
-                Ok((win_acc, lose_acc))
-            }
-            Err(e) => Err(e),
-        }
-    }
-
-    /// Helper function to create empty win/lose counts.
-    fn get_empty_winloses(num_players: usize) -> (Vec<Vec<u64>>, Vec<u64>) {
-        (
-            vec![vec![0; num_players]; num_players],
-            vec![0; num_players],
-        )
-    }
-
     /// Create a new `EquityResult` by calculating the win/loss
     /// counts for the given player and community cards.
+    ///
+    /// Every way to complete the board is counted exactly. With `parallel_calculation`, the
+    /// boards are split by their first dealt cards and the pieces run on rayon's thread pool.
     pub fn new(
         cards_people: Vec<Hand>,
         cards_community: Vec<Card>,
         parallel_calculation: bool,
     ) -> Result<Self, PokercraftLocalError> {
-        let remaining_cards = Card::all()
-            .into_iter()
-            .filter(|card| {
-                !cards_people.iter().any(|(c1, c2)| card == c1 || card == c2)
-                    && !cards_community.iter().any(|c| card == c)
-            })
-            .collect::<Vec<_>>();
-
         if cards_community.len() > 5 {
             return Err(PokercraftLocalError::GeneralError(
                 "Too many community cards; Should have at most 5 cards".to_string(),
@@ -191,41 +118,64 @@ impl EquityResult {
             return Err(PokercraftLocalError::GeneralError(
                 "No player cards given".to_string(),
             ));
-        } else if cards_people.len() > 23 {
+        } else if cards_people.len() > MAX_PLAYERS {
             return Err(PokercraftLocalError::GeneralError(
                 "Too many players; Should have at most 23 players".to_string(),
             ));
         }
 
-        let iter = IterWrapper {
-            iter: Self::get_flop_iter(remaining_cards, cards_community)?,
-        };
+        let holes: Vec<u64> = cards_people
+            .iter()
+            .map(|(c1, c2)| c1.bit() | c2.bit())
+            .collect();
+        let community = CardSet::from_cards(&cards_community).bits();
+        let used = holes.iter().fold(community, |acc, hole| acc | hole);
+        if used.count_ones() as usize != 2 * cards_people.len() + cards_community.len() {
+            return Err(PokercraftLocalError::GeneralError(
+                "The same card is given more than once".to_string(),
+            ));
+        }
+        let remaining: Vec<u64> = Card::all()
+            .iter()
+            .map(Card::bit)
+            .filter(|bit| used & bit == 0)
+            .collect();
+        let to_deal = 5 - cards_community.len();
         let num_players = cards_people.len();
 
-        let result = if parallel_calculation {
-            iter.par_bridge()
-                .map(|communities| Self::single_board_calculation(communities, &cards_people))
-                .try_fold(|| Self::get_empty_winloses(num_players), Self::folding_fn)
-                .try_reduce(
-                    || Self::get_empty_winloses(num_players),
-                    |(mut win1, mut lose1), (win2, lose2)| {
-                        for i in 0..win1.len() {
-                            for j in 0..win1[i].len() {
-                                win1[i][j] += win2[i][j];
-                            }
-                            lose1[i] += lose2[i];
-                        }
-                        Ok((win1, lose1))
-                    },
-                )
+        let tally = if parallel_calculation && to_deal >= 2 {
+            // Split on the first one or two dealt cards: enough pieces to keep every thread
+            // busy, each with enough boards to be worth sending to a thread.
+            let depth = (to_deal - 1).min(2);
+            let mut prefixes = Vec::new();
+            for_each_combination(&remaining, 0, depth, community, &mut |chosen, next| {
+                prefixes.push((chosen, next))
+            });
+            prefixes
+                .into_par_iter()
+                .map(|(chosen, next)| {
+                    let mut tally = Tally::new(num_players);
+                    for_each_combination(
+                        &remaining,
+                        next,
+                        to_deal - depth,
+                        chosen,
+                        &mut |board, _| tally.add_board(board, &holes),
+                    );
+                    tally
+                })
+                .reduce(|| Tally::new(num_players), Tally::merge)
         } else {
-            iter.map(|communities| Self::single_board_calculation(communities, &cards_people))
-                .try_fold(Self::get_empty_winloses(num_players), Self::folding_fn)
-        }?;
+            let mut tally = Tally::new(num_players);
+            for_each_combination(&remaining, 0, to_deal, community, &mut |board, _| {
+                tally.add_board(board, &holes)
+            });
+            tally
+        };
 
         Ok(Self {
-            wins: result.0,
-            loses: result.1,
+            wins: tally.wins,
+            loses: tally.loses,
         })
     }
 
@@ -894,6 +844,61 @@ mod tests {
                 0.7032 + 0.0620 / 3.0,
             ],
         )?;
+        Ok(())
+    }
+
+    /// Exact counts over all 1,712,304 boards, the same as the evaluator this replaced
+    /// (`HandRank::find_best5`) gives.
+    #[test]
+    fn test_exact_counts() -> Result<(), PokercraftLocalError> {
+        let hands = vec![
+            ("As".try_into()?, "Ah".try_into()?),
+            ("7c".try_into()?, "6c".try_into()?),
+        ];
+        for parallel in [false, true] {
+            let result = EquityResult::new(hands.clone(), vec![], parallel)?;
+            assert_eq!(result.get_winlosses(0)?, (vec![1_315_168, 5_499], 391_637));
+            assert_eq!(result.get_winlosses(1)?, (vec![391_637, 5_499], 1_315_168));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_parallel_matches_sequential() -> Result<(), PokercraftLocalError> {
+        let hands: Vec<Hand> = vec![
+            ("Ac".try_into()?, "Kc".try_into()?),
+            ("6h".try_into()?, "7h".try_into()?),
+            ("Ts".try_into()?, "Th".try_into()?),
+        ];
+        let boards: [&[&str]; 4] = [
+            &[],
+            &["9d", "Td", "Jd"],
+            &["9d", "Td", "Jd", "2c"],
+            &["9d", "Td", "Jd", "2c", "3c"],
+        ];
+        for board in boards {
+            let board = board
+                .iter()
+                .map(|&s| Card::try_from(s))
+                .collect::<Result<Vec<_>, _>>()?;
+            let sequential = EquityResult::new(hands.clone(), board.clone(), false)?;
+            let parallel = EquityResult::new(hands.clone(), board, true)?;
+            for i in 0..hands.len() {
+                assert_eq!(sequential.get_winlosses(i)?, parallel.get_winlosses(i)?);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_rejects_duplicated_cards() -> Result<(), PokercraftLocalError> {
+        let aces: Hand = ("As".try_into()?, "Ah".try_into()?);
+        let shares_ace: Hand = ("As".try_into()?, "Kd".try_into()?);
+        assert!(EquityResult::new(vec![aces, shares_ace], vec![], false).is_err());
+        let on_board = vec!["Ah".try_into()?];
+        assert!(EquityResult::new(vec![aces], on_board, false).is_err());
+        let twice_on_board = vec!["2c".try_into()?, "2c".try_into()?];
+        assert!(EquityResult::new(vec![aces], twice_on_board, false).is_err());
         Ok(())
     }
 
