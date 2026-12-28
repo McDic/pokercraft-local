@@ -63,7 +63,8 @@ impl Tally {
     fn add_board(&mut self, board: u64, holes: &[u64]) {
         let mut strengths = [0u32; MAX_PLAYERS];
         for (strength, &hole) in strengths.iter_mut().zip(holes) {
-            *strength = HandStrength::evaluate(CardSet::from_bits(board | hole)).raw();
+            // Seven distinct cards: `new` rejects any card given twice.
+            *strength = HandStrength::evaluate_unchecked(CardSet::from_bits(board | hole)).raw();
         }
         let strengths = &strengths[..holes.len()];
         let best = *strengths.iter().max().expect("at least one player");
@@ -863,6 +864,8 @@ mod tests {
         Ok(())
     }
 
+    /// Boards with 0 to 3 given cards, the ones that are split across threads. (With 4 or 5
+    /// given, `parallel_calculation` runs the sequential loop.)
     #[test]
     fn test_parallel_matches_sequential() -> Result<(), PokercraftLocalError> {
         let hands: Vec<Hand> = vec![
@@ -870,12 +873,7 @@ mod tests {
             ("6h".try_into()?, "7h".try_into()?),
             ("Ts".try_into()?, "Th".try_into()?),
         ];
-        let boards: [&[&str]; 4] = [
-            &[],
-            &["9d", "Td", "Jd"],
-            &["9d", "Td", "Jd", "2c"],
-            &["9d", "Td", "Jd", "2c", "3c"],
-        ];
+        let boards: [&[&str]; 4] = [&[], &["9d"], &["9d", "Td"], &["9d", "Td", "Jd"]];
         for board in boards {
             let board = board
                 .iter()
@@ -885,6 +883,35 @@ mod tests {
             let parallel = EquityResult::new(hands.clone(), board, true)?;
             for i in 0..hands.len() {
                 assert_eq!(sequential.get_winlosses(i)?, parallel.get_winlosses(i)?);
+            }
+        }
+        Ok(())
+    }
+
+    /// Every board is counted once for each player, from 1 player up to the 23-player limit and
+    /// for every number of given community cards.
+    #[test]
+    fn test_counts_every_board_once() -> Result<(), PokercraftLocalError> {
+        let deck = Card::all();
+        for players in [1, 2, 23] {
+            let hands: Vec<Hand> = (0..players)
+                .map(|p| (deck[2 * p], deck[2 * p + 1]))
+                .collect();
+            for given in 0..=5 {
+                let community = deck[2 * players..2 * players + given].to_vec();
+                let remaining = (52 - 2 * players - given) as u64;
+                let to_deal = 5 - given as u64;
+                let boards = (0..to_deal).fold(1, |acc, i| acc * (remaining - i) / (i + 1));
+                for parallel in [false, true] {
+                    let result = EquityResult::new(hands.clone(), community.clone(), parallel)?;
+                    for i in 0..players {
+                        let (wins, loses) = result.get_winlosses(i)?;
+                        assert_eq!(wins.iter().sum::<u64>() + loses, boards);
+                        if players == 1 {
+                            assert_eq!(wins[0], boards);
+                        }
+                    }
+                }
             }
         }
         Ok(())

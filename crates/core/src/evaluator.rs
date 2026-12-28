@@ -11,6 +11,7 @@
 //! trying the 21 five-card subsets of 7 cards and without allocating.
 
 use crate::card::{Card, CardNumber, CardShape};
+use crate::errors::PokercraftLocalError;
 
 /// The 13 rank bits of each of the four 16-bit shape lanes.
 const VALID_BITS: u64 = 0x1FFF_1FFF_1FFF_1FFF;
@@ -73,10 +74,6 @@ impl CardSet {
 
 /// How strong the best five-card hand is. A larger value is a better hand; equal values tie,
 /// exactly as [`HandRank`](crate::card::HandRank) compares.
-///
-/// Layout: the category (0 for high card up to 8 for straight flush, the same numbers as the
-/// first value of `HandRank::numerize`) from bit 20 up, then up to five tie-break ranks of four
-/// bits each, most significant first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HandStrength(u32);
 
@@ -87,16 +84,34 @@ impl HandStrength {
         (self.0 >> 20) as u8
     }
 
+    /// A number that orders and ties exactly as the hands do, for use as a sort key.
+    ///
+    /// Only that order is promised, not how the number is built: it may change. (Today the
+    /// category is in bit 20 and up, then up to five tie-break ranks of four bits each, most
+    /// significant first.)
     pub const fn raw(&self) -> u32 {
         self.0
     }
 
     /// Evaluates the best five-card hand among 5 to 7 cards.
+    ///
+    /// # Panics
+    ///
+    /// If `cards` holds fewer than 5 or more than 7 cards.
     pub fn evaluate(cards: CardSet) -> HandStrength {
-        debug_assert!(
+        assert!(
             (5..=7).contains(&cards.len()),
-            "HandStrength::evaluate needs 5 to 7 cards"
+            "HandStrength::evaluate needs 5 to 7 cards, got {}",
+            cards.len()
         );
+        Self::evaluate_unchecked(cards)
+    }
+
+    /// [`evaluate`](Self::evaluate) without the card count check, for loops that already
+    /// guarantee 5 to 7 cards (the check costs about 8% of an equity calculation). Any other
+    /// count gives a meaningless result, though never undefined behaviour.
+    pub(crate) fn evaluate_unchecked(cards: CardSet) -> HandStrength {
+        debug_assert!((5..=7).contains(&cards.len()));
         let [s, h, d, c] = [0, 1, 2, 3].map(|lane| cards.lane(lane));
 
         // With at most seven cards, a flush rules out quads and full houses.
@@ -147,9 +162,21 @@ impl HandStrength {
         pack(0, &top_ranks::<5>(any))
     }
 
-    /// Evaluates the best five-card hand among 5 to 7 cards.
-    pub fn evaluate_cards(cards: &[Card]) -> HandStrength {
-        Self::evaluate(CardSet::from_cards(cards))
+    /// Evaluates the best five-card hand among 5 to 7 cards, or returns an error if there are
+    /// fewer than 5 or more than 7, or if a card is given twice.
+    pub fn evaluate_cards(cards: &[Card]) -> Result<HandStrength, PokercraftLocalError> {
+        let set = CardSet::from_cards(cards);
+        if set.len() as usize != cards.len() {
+            return Err(PokercraftLocalError::GeneralError(
+                "The same card is given more than once".to_string(),
+            ));
+        } else if !(5..=7).contains(&cards.len()) {
+            return Err(PokercraftLocalError::GeneralError(format!(
+                "Needs 5 to 7 cards to evaluate a hand, got {}",
+                cards.len()
+            )));
+        }
+        Ok(Self::evaluate(set))
     }
 }
 
@@ -203,7 +230,7 @@ mod tests {
             .split_whitespace()
             .map(Card::try_from)
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(HandStrength::evaluate_cards(&cards))
+        HandStrength::evaluate_cards(&cards)
     }
 
     #[test]
@@ -237,28 +264,75 @@ mod tests {
         Ok(())
     }
 
-    /// `HandStrength` must order hands exactly as `HandRank` does.
+    /// Over all 2,598,960 five-card hands, `HandStrength` and `HandRank::numerize` must name the
+    /// same 7,462 distinct hands, one to one, and put them in the same order.
     #[test]
-    fn test_agrees_with_hand_rank() -> Result<(), PokercraftLocalError> {
+    fn test_five_card_order_matches_hand_rank() {
+        use std::collections::HashMap;
+        let deck = Card::all();
+        let mut by_strength: HashMap<HandStrength, (u8, u64)> = HashMap::new();
+        let mut by_rank: HashMap<(u8, u64), HandStrength> = HashMap::new();
+        for a in 0..52 {
+            for b in a + 1..52 {
+                for c in b + 1..52 {
+                    for d in c + 1..52 {
+                        for e in d + 1..52 {
+                            let cards = [deck[a], deck[b], deck[c], deck[d], deck[e]];
+                            let fast = HandStrength::evaluate(CardSet::from_cards(&cards));
+                            let rank = HandRank::evaluate(cards).numerize();
+                            assert_eq!(*by_strength.entry(fast).or_insert(rank), rank, "{cards:?}");
+                            assert_eq!(*by_rank.entry(rank).or_insert(fast), fast, "{cards:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(by_strength.len(), 7_462);
+        let mut classes: Vec<_> = by_strength.into_iter().collect();
+        classes.sort();
+        for pair in classes.windows(2) {
+            assert!(pair[0].1 < pair[1].1, "{pair:?} are out of order");
+        }
+    }
+
+    /// With 6 or 7 cards, the result must be the best of the 5-card hands among them.
+    #[test]
+    fn test_six_and_seven_cards_take_the_best_five() {
         let mut rng = StdRng::seed_from_u64(20261229);
         let mut deck = Card::all();
-        let mut previous: Option<(HandStrength, HandRank)> = None;
-        for round in 0..30_000 {
+        for round in 0..100_000 {
             deck.shuffle(&mut rng);
-            let cards = &deck[..5 + round % 3];
-            let fast = HandStrength::evaluate_cards(cards);
-            let (_, rank) = HandRank::find_best5(cards)?;
-            assert_eq!(fast.category(), rank.numerize().0, "{cards:?}");
-            if let Some((prev_fast, prev_rank)) = previous {
-                assert_eq!(
-                    fast.cmp(&prev_fast),
-                    rank.partial_cmp(&prev_rank).unwrap(),
-                    "{cards:?} vs {prev_rank}"
-                );
-            }
-            previous = Some((fast, rank));
+            let cards = &deck[..6 + round % 2];
+            let set = CardSet::from_cards(cards);
+            let best = (0u32..1 << cards.len())
+                .filter(|chosen| chosen.count_ones() == 5)
+                .map(|chosen| {
+                    let five = cards
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| chosen & (1 << i) != 0)
+                        .fold(0, |bits, (_, card)| bits | card.bit());
+                    HandStrength::evaluate(CardSet::from_bits(five))
+                })
+                .max();
+            assert_eq!(Some(HandStrength::evaluate(set)), best, "{cards:?}");
         }
+    }
+
+    #[test]
+    fn test_evaluate_cards_rejects_bad_input() -> Result<(), PokercraftLocalError> {
+        assert!(strength("As Ah Ad Ac").is_err());
+        assert!(strength("As Ks Qs Js 9s Ah Ad Ac").is_err());
+        assert!(strength("As As Kd Qh Jc").is_err());
+        assert_eq!(strength("As Kd Qh Jc 9s")?.category(), 0);
         Ok(())
+    }
+
+    #[test]
+    #[should_panic(expected = "needs 5 to 7 cards")]
+    fn test_evaluate_panics_on_four_cards() {
+        let cards = ["As", "Ah", "Ad", "Ac"].map(|s| Card::try_from(s).unwrap());
+        HandStrength::evaluate(CardSet::from_cards(&cards));
     }
 
     fn category_counts(n: usize) -> [u64; 9] {
