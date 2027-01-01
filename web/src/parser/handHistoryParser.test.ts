@@ -318,6 +318,28 @@ bbbb2222: calls 4,800 and is all-in
       expect(Object.fromEntries(h.wons)).toEqual({ aaaa1111: 6500, Hero: 4500, bbbb2222: 2000 })
     })
 
+    // By analogy with two runs: no real hand run three times has been seen.
+    it('keeps a third run too', () => {
+      const text = hand(`
+aaaa1111: raises 4,800 to 5,000 and is all-in
+Hero: calls 2,900 and is all-in
+bbbb2222: calls 4,800 and is all-in
+*** FIRST FLOP *** [Kd 8h 4h]
+*** FIRST TURN *** [Kd 8h 4h] [2h]
+*** FIRST RIVER *** [Kd 8h 4h 2h] [Qc]
+*** SECOND FLOP *** [Qs Jc 9s]
+*** SECOND TURN *** [Qs Jc 9s] [8c]
+*** SECOND RIVER *** [Qs Jc 9s 8c] [Ah]
+*** THIRD FLOP *** [3s 3c 5d]
+*** THIRD TURN *** [3s 3c 5d] [6c]
+*** THIRD RIVER *** [3s 3c 5d 6c] [7d]`.trim())
+      const [h] = parseHandHistory(
+        text.replace('*** SUMMARY ***', '*** THIRD SHOWDOWN ***\nHero collected 100 from pot\n*** SUMMARY ***')
+      )
+      expect(h.extraBoards).toEqual([['Qs', 'Jc', '9s', '8c', 'Ah'], ['3s', '3c', '5d', '6c', '7d']])
+      expect(h.wons.get('Hero')).toBe(4600)
+    })
+
     it('shares the streets dealt before the all-in', () => {
       const [h] = parseHandHistory(hand(`
 aaaa1111: calls 200

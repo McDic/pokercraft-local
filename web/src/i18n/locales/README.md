@@ -57,10 +57,10 @@ words around them.
 ### 1. `{{...}}` — values the app fills in
 
 ```json
-"progress.equity": "Calculating equity: {{current}}/{{total}}"
+"chart.allInEquity.luck.range": "Range: {{lower}} to {{upper}}"
 ```
 
-`{{current}}` and `{{total}}` are replaced with real numbers at runtime. Keep every
+`{{lower}}` and `{{upper}}` are replaced with real numbers at runtime. Keep every
 placeholder that the English has; you may reorder them to suit your language's grammar.
 Dropping one leaves a hole in the sentence, so a test will fail if the placeholders in
 your file do not match the ones in `en.json`.

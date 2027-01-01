@@ -48,6 +48,11 @@ describe('the all-in hands sent to the equity workers', () => {
     expect(hand.boards).toEqual([['2c', '3d', '7h', '8s', 'Kc'], second])
   })
 
+  it('leave out a hand with an unfinished board', async () => {
+    expect(await handsSent(allIn({ communityCards: ['2c', '3d', '7h', '8s'] }))).toEqual([])
+    expect(await handsSent(allIn({ extraBoards: [['2c', '3d', '7h']] }))).toEqual([])
+  })
+
   it('leave out a hand where somebody never showed', async () => {
     const knownCards: HandHistory['knownCards'] = new Map([['Hero', ['As', 'Ah']], ['short', ['Ks', 'Kh']]])
     expect(await handsSent(allIn({ knownCards }))).toEqual([])

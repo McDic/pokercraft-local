@@ -89,6 +89,11 @@ function filterEligibleHands(handHistories: HandHistory[]): EligibleHand[] {
     // With a hand unseen, neither the equity nor the result is known.
     if (opponents.length !== showdownPlayers.size - 1) continue
 
+    // Dropped here rather than in the worker, which would redo the equity on every upload: the
+    // store only remembers hands that gave a result.
+    const boards = [h.communityCards, ...h.extraBoards]
+    if (boards.some(board => board.length !== 5)) continue
+
     const communityAtAllIn = getCommunityAtStreet(h, allInStreet)
 
     eligible.push({
@@ -98,7 +103,7 @@ function filterEligibleHands(handHistories: HandHistory[]): EligibleHand[] {
       heroCards: [heroCards[0], heroCards[1]],
       opponents,
       communityAtAllIn,
-      boards: [h.communityCards, ...h.extraBoards],
+      boards,
     })
   }
 
