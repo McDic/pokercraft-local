@@ -1,7 +1,7 @@
 /**
  * Hand usage: what Hero does with each starting hand, by position.
  *
- * One figure per position, each holding two 13×13 grids:
+ * One figure per position, each holding up to two 13×13 grids:
  *
  *   all       every hand, whatever happened before Hero acted
  *   foldedTo  only the hands where nobody had entered the pot yet
@@ -15,6 +15,10 @@
  * hand that is opened every time it is folded to Hero still looks mostly folded in the
  * pooled grid, because most of the time somebody has raised first. The second grid is the
  * one that can be read as an opening range.
+ *
+ * UTG and the big blind get a single grid, each for its own reason. UTG acts first, so
+ * nearly every hand is folded to it and the two grids would match. The big blind is never
+ * folded to: when everyone else folds, the hand is over.
  *
  * ## Only the first decision counts
  *
@@ -36,10 +40,11 @@ export type UsageAction = (typeof USAGE_ACTIONS)[number]
 
 /**
  * Checked as a set for colour-vision separation, every pair against every other, since any
- * two can touch inside a cell. Fold is a neutral so that the hands Hero plays stand out.
+ * two can touch inside a cell. Temperature carries the meaning: hot for raising, cool for
+ * calling and limping, and a neutral fold so that the hands Hero plays stand out.
  */
 const ACTION_STYLE: Record<UsageAction, { color: string; key: TranslationKey }> = {
-  threeBet: { color: '#4a3aa7', key: 'chart.handUsage.action.threeBet' },
+  threeBet: { color: '#b0102e', key: 'chart.handUsage.action.threeBet' },
   raise: { color: '#eb6834', key: 'chart.handUsage.action.raise' },
   call: { color: '#2a78d6', key: 'chart.handUsage.action.call' },
   limp: { color: '#1baf7a', key: 'chart.handUsage.action.limp' },
@@ -51,12 +56,16 @@ const DARK_ACTIONS = new Set<UsageAction>(['threeBet', 'call'])
 
 const halo = (color: string) => `0 0 2px ${color}, 0 0 2px ${color}, 0 0 3px ${color}`
 
+const UTG = -5
 const BB = 2
+
+/** Seats where "Folded to me" would repeat "All" or be empty. See the module note. */
+const SINGLE_GRID_SEATS = new Set<number | null>([UTG, BB])
 
 /** Every position, as an offset from the button; `null` pools them all. */
 const POSITIONS: Array<[offset: number | null, key: TranslationKey]> = [
   [null, 'position.all'],
-  [-5, 'position.utg'],
+  [UTG, 'position.utg'],
   [-4, 'position.utg1'],
   [-3, 'position.mp'],
   [-2, 'position.mp1'],
@@ -324,10 +333,15 @@ function buildFigure(
     })
   }
 
-  const panels = [
-    { axis: '', domain: [0, 0.49], grid: usage.all, name: t('chart.handUsage.grid.all') },
-    { axis: '2', domain: [0.51, 1], grid: usage.foldedTo, name: t('chart.handUsage.grid.foldedTo') },
-  ]
+  const all = { axis: '', grid: usage.all, name: t('chart.handUsage.grid.all') }
+  const foldedTo = { axis: '2', grid: usage.foldedTo, name: t('chart.handUsage.grid.foldedTo') }
+  // A lone grid is centred at the size it would have had beside another.
+  const panels = SINGLE_GRID_SEATS.has(offset)
+    ? [{ ...all, domain: [0.255, 0.745] }]
+    : [
+        { ...all, domain: [0, 0.49] },
+        { ...foldedTo, domain: [0.51, 1] },
+      ]
 
   const traces: Data[] = USAGE_ACTIONS.map(
     action =>
@@ -352,6 +366,8 @@ function buildFigure(
       ...base,
       domain,
       range: [0, SIZE],
+      // Or the title sits above the first grid, wherever this one is.
+      anchor: `y${axis}`,
       constrain: 'domain',
       side: 'top',
       title: { text: isEmpty ? name : title(name, grid), font: { size: 13 }, standoff: 8 },
@@ -367,10 +383,7 @@ function buildFigure(
 
     if (isEmpty) {
       annotations.push({
-        text:
-          offset === BB && grid === usage.foldedTo
-            ? t('chart.handUsage.empty.bigBlind')
-            : t('chart.handUsage.empty.noHands'),
+        text: t('chart.handUsage.empty.noHands'),
         xref: `x${axis}`,
         yref: `y${axis}`,
         x: SIZE / 2,
@@ -422,6 +435,50 @@ function buildFigure(
       t('chart.handUsage.caption.counting', { min: MIN_CELL_HANDS }),
       t('chart.handUsage.caption.header'),
     ],
+  }
+}
+
+/** Below this window width, two grids side by side are too small for their labels. */
+export const STACK_BELOW_PX = 900
+
+/**
+ * The same figure with its grids one above the other, for a plot `width` pixels wide.
+ *
+ * The height has to follow the width, because the cells are square.
+ */
+export function stackGrids(
+  { traces, layout }: HandUsageFigure,
+  width: number
+): { traces: Data[]; layout: Partial<Layout> } {
+  const margin = { l: 8, r: 8, t: 80, b: 100 }
+  const gap = 50 // room for the second grid's title
+  const side = width - margin.l - margin.r
+  const source = layout as Record<string, object | undefined>
+  const isPair = source.xaxis2 !== undefined
+  const plotHeight = isPair ? 2 * side + gap : side
+  const fontSize = Math.max(8, Math.min(12, Math.floor((side / SIZE) * 0.4)))
+
+  return {
+    traces: traces.map(trace =>
+      (trace as { mode?: string }).mode === 'text'
+        ? ({
+            ...trace,
+            textfont: { ...(trace as { textfont?: object }).textfont, size: fontSize },
+          } as Data)
+        : trace
+    ),
+    layout: {
+      ...layout,
+      margin,
+      height: plotHeight + margin.t + margin.b,
+      legend: { ...layout.legend, y: -10 / plotHeight },
+      xaxis: { ...source.xaxis, domain: [0, 1] },
+      yaxis: { ...source.yaxis, domain: [1 - side / plotHeight, 1] },
+      ...(isPair && {
+        xaxis2: { ...source.xaxis2, domain: [0, 1] },
+        yaxis2: { ...source.yaxis2, domain: [0, side / plotHeight] },
+      }),
+    },
   }
 }
 

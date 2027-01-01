@@ -3,7 +3,7 @@ import type { BetAction, CardString, HandHistory } from '../../types'
 import { makeHandHistory } from '../../test/fixtures'
 import { identityT } from '../../test/i18n'
 import type { UsageCell } from './handUsage'
-import { MIN_CELL_HANDS, collectHandUsage, getHandUsageData, summarizeGrid } from './handUsage'
+import { MIN_CELL_HANDS, collectHandUsage, getHandUsageData, stackGrids, summarizeGrid } from './handUsage'
 
 const BTN = 0
 const BB = 2
@@ -140,9 +140,31 @@ describe('getHandUsageData', () => {
     }
   })
 
-  it('explains why the big blind has no folded-to grid', async () => {
-    const figures = await getHandUsageData([flat], identityT)
-    const notes = figures.find(f => f.offset === BB)!.layout.annotations!.map(a => a.text)
-    expect(notes).toEqual(['chart.handUsage.empty.bigBlind'])
+  const xAxes = (layout: object) => Object.keys(layout).filter(key => key.startsWith('xaxis'))
+
+  it('gives UTG and the big blind a single grid, and everyone else two', async () => {
+    const figures = await getHandUsageData([open, flat], identityT)
+    const single = figures.filter(f => xAxes(f.layout).length === 1).map(f => f.offset)
+    expect(single).toEqual([-5, BB])
+  })
+
+  it('stacks the grids with square cells when narrow', async () => {
+    const figures = await getHandUsageData([open, flat], identityT)
+    for (const offset of [BTN, BB]) {
+      const figure = figures.find(f => f.offset === offset)!
+      const { layout } = stackGrids(figure, 340)
+      const margin = layout.margin as { l: number; r: number; t: number; b: number }
+      const plotWidth = 340 - margin.l - margin.r
+      const plotHeight = layout.height! - margin.t - margin.b
+
+      // Each grid's title is drawn on its own x axis, which has to follow its own grid.
+      expect(layout.xaxis!.anchor).toBe('y')
+      if (layout.xaxis2) expect(layout.xaxis2.anchor).toBe('y2')
+      expect(xAxes(layout)).toEqual(xAxes(figure.layout))
+      const spans = [layout.yaxis, layout.yaxis2].flatMap(axis => (axis ? [axis.domain!] : []))
+      for (const [low, high] of spans) expect((high - low) * plotHeight).toBeCloseTo(plotWidth)
+      // First grid on top, with room between for the second one's title.
+      if (spans.length === 2) expect(spans[0][0]).toBeGreaterThan(spans[1][1])
+    }
   })
 })

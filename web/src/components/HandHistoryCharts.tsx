@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next'
 import Plot from './plot'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 import { ChartCaption } from './ChartCaption'
+import { HandUsagePlot } from './HandUsagePlot'
 import type { Data, Layout } from 'plotly.js'
 import type { HandHistory } from '../types'
 import type { AllInHandData, LuckScore } from '../visualization/handHistory/allInEquityAsync'
@@ -423,13 +424,7 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
               </button>
             ))}
           </div>
-          <Plot
-            data={handUsage.traces}
-            layout={{ ...handUsage.layout, autosize: true }}
-            useResizeHandler
-            style={{ width: '100%', height: `${handUsage.layout.height}px` }}
-            config={PLOT_CONFIG}
-          />
+          <HandUsagePlot figure={handUsage} />
         </section>
       )}
 
