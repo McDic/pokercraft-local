@@ -565,6 +565,13 @@ pub struct LuckScores {
     /// Every tie counted as having done worse than you: the most flattering reading.
     #[cfg_attr(feature = "wasm", wasm_bindgen(readonly))]
     pub upper: f64,
+    /// The "top X%" that goes with `middle`, from 0 to 1: the share of the ways the cards could
+    /// have run that did better than you, counting half of the ties. It is the area of the
+    /// standard normal curve above `middle`, taken before the conversion to a z-score, and a
+    /// fractional total falls between its neighbours as the scores do. Good to about 1e-14, so
+    /// it says nothing about how rare a result beyond that is.
+    #[cfg_attr(feature = "wasm", wasm_bindgen(readonly))]
+    pub tail: f64,
 }
 
 /// Luck calculator using equity values and results.
@@ -584,22 +591,32 @@ impl LuckCalculator {
     }
 
     /// Add a new result to the calculator.
+    ///
+    /// Both values must be within 0.0 ~ 1.0, and NaN is an error. Shares added up from several
+    /// pots can miss 0 or 1 by a rounding error, so a miss of up to 1e-9 is allowed for.
     pub fn add_result(&mut self, equity: f64, actual: f64) -> Result<(), PokercraftLocalError> {
-        if equity < 0.0 || equity > 1.0 {
+        const EPS: f64 = 1e-9;
+        let valid = -EPS..=1.0 + EPS;
+        if !valid.contains(&equity) {
             return Err(PokercraftLocalError::GeneralError(
                 "Equity must be between 0.0 and 1.0".to_string(),
             ));
-        } else if equity == 0.0 && actual > 0.0 {
+        } else if !valid.contains(&actual) {
+            return Err(PokercraftLocalError::GeneralError(
+                "Actual result must be between 0.0 and 1.0".to_string(),
+            ));
+        }
+        let (equity, actual) = (equity.clamp(0.0, 1.0), actual.clamp(0.0, 1.0));
+        if equity == 0.0 && actual > EPS {
             return Err(PokercraftLocalError::GeneralError(
                 "Cannot win with 0% equity".to_string(),
             ));
-        } else if equity == 1.0 && actual < 1.0 {
+        } else if equity == 1.0 && actual < 1.0 - EPS {
             return Err(PokercraftLocalError::GeneralError(
                 "Cannot lose with 100% equity".to_string(),
             ));
-        } else {
-            self.results.push((equity, actual));
         }
+        self.results.push((equity, actual));
         Ok(())
     }
 
@@ -629,6 +646,7 @@ impl LuckCalculator {
             lower: score(won - 0.5),
             middle: score(won),
             upper: score(won + 0.5),
+            tail: 1.0 - Self::smoothed_cdf(&pmf, won),
         })
     }
 
@@ -786,7 +804,8 @@ impl LuckCalculator {
             .map_err(|e| JsValue::from_str(&e.to_string()))
     }
 
-    /// The luck scores of the results: lower, middle and upper (see `LuckScores`).
+    /// The luck scores of the results: lower, middle and upper, and the tail that goes with the
+    /// middle (see `LuckScores`).
     #[wasm_bindgen(js_name = luckScores)]
     pub fn luck_scores_wasm(&self) -> Result<LuckScores, JsValue> {
         self.luck_scores()
@@ -1009,6 +1028,70 @@ mod tests {
         assert_luck(&luck_calc, -0.8416, 0.2533, f64::INFINITY);
 
         Ok(())
+    }
+
+    #[test]
+    fn test_luck_tail() -> Result<(), PokercraftLocalError> {
+        let tail = |results: &[(f64, f64)]| -> Result<f64, PokercraftLocalError> {
+            let mut luck_calc = LuckCalculator::new();
+            for &(equity, actual) in results {
+                luck_calc.add_result(equity, actual)?;
+            }
+            Ok(luck_calc.luck_scores().unwrap().tail)
+        };
+        // Nothing beats a win at 30%, and half of that 30% counts.
+        assert_almost_equal(tail(&[(0.3, 1.0)])?, 0.15);
+        // Losing it: the 70% that tie count half, and the 30% that win in full.
+        assert_almost_equal(tail(&[(0.3, 0.0)])?, 0.65);
+        assert_almost_equal(tail(&[(0.5, 1.0), (0.5, 0.0)])?, 0.5);
+        // Five coinflips won of five: z = 2.1539, whose tail a logistic curve puts at 2.5%.
+        assert_almost_equal(tail(&[(0.5, 1.0); 5])?, 1.0 / 64.0);
+        // A win and a half of two coinflips is halfway between one win and two.
+        assert_almost_equal(tail(&[(0.5, 1.0), (0.5, 0.5)])?, 0.25);
+        // Too rare to tell from 0, where the scores are infinite.
+        let extreme = tail(&[(0.3, 1.0); 29])?;
+        assert!((0.0..1e-14).contains(&extreme), "got {extreme}");
+        Ok(())
+    }
+
+    #[test]
+    fn test_add_result_allows_rounding_errors() -> Result<(), PokercraftLocalError> {
+        let over: f64 = 9.0 / 28.0 + 18.0 / 28.0 + 1.0 / 28.0;
+        let under: f64 = 0.6 + 0.3 + 0.1;
+        assert!(over > 1.0 && under < 1.0);
+        let mut luck_calc = LuckCalculator::new();
+        luck_calc.add_result(0.5, over)?;
+        luck_calc.add_result(1.0, under)?;
+        luck_calc.add_result(over, 1.0)?;
+        luck_calc.add_result(-1e-16, 1e-16)?;
+        assert_eq!(
+            luck_calc.results,
+            [(0.5, 1.0), (1.0, under), (1.0, 1.0), (0.0, 1e-16)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_add_result_rejects_impossible_values() {
+        for (equity, actual) in [
+            (f64::NAN, 1.0),
+            (0.5, f64::NAN),
+            (f64::INFINITY, 1.0),
+            (0.5, f64::INFINITY),
+            (-0.1, 0.0),
+            (1.1, 1.0),
+            (0.5, -0.1),
+            (0.5, 1.1),
+            (0.0, 1.0),
+            (1.0, 0.0),
+        ] {
+            let mut luck_calc = LuckCalculator::new();
+            assert!(
+                luck_calc.add_result(equity, actual).is_err(),
+                "accepted equity {equity}, actual {actual}"
+            );
+            assert_eq!(luck_calc.luck_scores(), None);
+        }
     }
 
     #[test]
