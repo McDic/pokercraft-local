@@ -274,6 +274,8 @@ export interface LuckScoreRange {
   lower: number
   middle: number
   upper: number
+  /** The "top X%" that goes with `middle`, from 0 to 1. */
+  tail: number
 }
 
 export async function calculateLuckScore(allInData: AllInHandData[]): Promise<LuckScore> {
@@ -291,7 +293,7 @@ export async function calculateLuckScore(allInData: AllInHandData[]): Promise<Lu
     }
     const scores = luckCalc.luckScores()
     try {
-      return { lower: scores.lower, middle: scores.middle, upper: scores.upper }
+      return { lower: scores.lower, middle: scores.middle, upper: scores.upper, tail: scores.tail }
     } finally {
       scores.free()
     }
@@ -472,7 +474,7 @@ export function createAllInEquityChart(
         ? t('chart.allInEquity.luck.failed')
         : t('chart.allInEquity.luck.score', {
             score: formatLuck(luckScore.middle),
-            tail: (100 * (1 - 1 / (1 + Math.exp(-luckScore.middle * 1.7)))).toFixed(1),
+            tail: (100 * luckScore.tail).toFixed(1),
           })
   // On a line of its own: an annotation does not wrap, and with the range in it the line runs
   // off both edges of a phone-width chart.

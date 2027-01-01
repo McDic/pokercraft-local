@@ -38,7 +38,7 @@ const equity = vi.hoisted(() => {
         release = data => resolve(data)
       })
     ),
-    calculateLuckScore: vi.fn(async () => ({ lower: 1.2, middle: 1.5, upper: 1.8 })),
+    calculateLuckScore: vi.fn(async () => ({ lower: 1.2, middle: 1.5, upper: 1.8, tail: 0.0668 })),
     createAllInEquityChart: vi.fn(() => ({ traces: [{}], layout: {}, caption: [] })),
     /** Resolve the pass currently in flight. Throws if none is — which is the point:
      *  a test that finishes a pass that never started would otherwise silently resolve

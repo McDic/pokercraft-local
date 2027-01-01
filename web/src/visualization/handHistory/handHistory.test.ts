@@ -152,7 +152,7 @@ describe('every hand-history chart ships a caption', () => {
           communityAtAllIn: [],
         },
       ],
-      { lower: -0.31, middle: 0, upper: 0.31 },
+      { lower: -0.31, middle: 0, upper: 0.31, tail: 0.5 },
       identityT
     )
     expect(withData.caption.length).toBeGreaterThan(0)
@@ -186,12 +186,12 @@ describe('all-in equity luck score text', () => {
 
   it('shows the middle score, with the range it sits in on a line of its own', () => {
     // One all-in won at 80%: the upper end is infinite, the middle is not.
-    const won = luckValues({ lower: -0.8416, middle: 0.2533, upper: Infinity })
-    expect(won.score).toEqual({ score: '0.25', tail: '39.4' })
+    const won = luckValues({ lower: -0.8416, middle: 0.2533, upper: Infinity, tail: 0.4 })
+    expect(won.score).toEqual({ score: '0.25', tail: '40.0' })
     expect(won.range).toEqual({ lower: '-0.84', upper: '∞' })
     // An annotation does not wrap: the range is a second line, not more of the first.
     expect(won.text).toBe('chart.allInEquity.annotation.summary<br>chart.allInEquity.luck.range')
-    expect(luckValues({ lower: -Infinity, middle: -0.1257, upper: 1.2816 }).range).toEqual({
+    expect(luckValues({ lower: -Infinity, middle: -0.1257, upper: 1.2816, tail: 0.55 }).range).toEqual({
       lower: '-∞',
       upper: '1.28',
     })
@@ -199,10 +199,10 @@ describe('all-in equity luck score text', () => {
 
   it('reads a score a hair below 0 as 0.00, not -0.00', () => {
     // A result right on expectation comes out of the core at about -3e-16.
-    const onExpectation = luckValues({ lower: -0.004, middle: -2.78e-16, upper: 0.3 })
+    const onExpectation = luckValues({ lower: -0.004, middle: -2.78e-16, upper: 0.3, tail: 0.5 })
     expect(onExpectation.score).toEqual({ score: '0.00', tail: '50.0' })
     expect(onExpectation.range).toEqual({ lower: '0.00', upper: '0.30' })
-    expect(luckValues({ lower: -0.3, middle: -0.006, upper: 0.3 }).score?.score).toBe('-0.01')
+    expect(luckValues({ lower: -0.3, middle: -0.006, upper: 0.3, tail: 0.5024 }).score?.score).toBe('-0.01')
   })
 
   it('shows no score and no range when there is none', () => {
