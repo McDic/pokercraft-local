@@ -278,4 +278,84 @@ Seat 2: Hero (big blind) won (4,000,001,000)
     expect(antes).toHaveLength(2)
     expect(antes[0].amount).toBe(2000000000)
   })
+
+  describe('hands run twice', () => {
+    const hand = (streets: string) => `
+Poker Hand #TM1000000020: Tournament #900000020, Flip & Go Hold'em No Limit - Level1(100/200) - 2026/07/20 00:01:14
+Table '1' 3-max Seat #1 is the button
+Seat 1: aaaa1111 (5,000 in chips)
+Seat 2: Hero (3,000 in chips)
+Seat 3: bbbb2222 (5,000 in chips)
+Hero: posts small blind 100
+bbbb2222: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [8s Td]
+${streets}
+*** FIRST SHOWDOWN ***
+aaaa1111 collected 4,500 from pot
+aaaa1111 collected 2,000 from pot
+*** SECOND SHOWDOWN ***
+Hero collected 4,500 from pot
+bbbb2222 collected 2,000 from pot
+*** SUMMARY ***
+Total pot 13,000 | Rake 0 | Jackpot 0 | Bingo 0 | Fortune 0 | Tax 0
+Hand was run two times
+`.trim()
+
+    it('keeps both boards and adds up what both runs paid', () => {
+      const [h] = parseHandHistory(hand(`
+aaaa1111: raises 4,800 to 5,000 and is all-in
+Hero: calls 2,900 and is all-in
+bbbb2222: calls 4,800 and is all-in
+*** FIRST FLOP *** [Kd 8h 4h]
+*** FIRST TURN *** [Kd 8h 4h] [2h]
+*** FIRST RIVER *** [Kd 8h 4h 2h] [Qc]
+*** SECOND FLOP *** [Qs Jc 9s]
+*** SECOND TURN *** [Qs Jc 9s] [8c]
+*** SECOND RIVER *** [Qs Jc 9s 8c] [Ah]`.trim()))
+      expect(h.communityCards).toEqual(['Kd', '8h', '4h', '2h', 'Qc'])
+      expect(h.extraBoards).toEqual([['Qs', 'Jc', '9s', '8c', 'Ah']])
+      expect(Object.fromEntries(h.wons)).toEqual({ aaaa1111: 6500, Hero: 4500, bbbb2222: 2000 })
+    })
+
+    // By analogy with two runs: no real hand run three times has been seen.
+    it('keeps a third run too', () => {
+      const text = hand(`
+aaaa1111: raises 4,800 to 5,000 and is all-in
+Hero: calls 2,900 and is all-in
+bbbb2222: calls 4,800 and is all-in
+*** FIRST FLOP *** [Kd 8h 4h]
+*** FIRST TURN *** [Kd 8h 4h] [2h]
+*** FIRST RIVER *** [Kd 8h 4h 2h] [Qc]
+*** SECOND FLOP *** [Qs Jc 9s]
+*** SECOND TURN *** [Qs Jc 9s] [8c]
+*** SECOND RIVER *** [Qs Jc 9s 8c] [Ah]
+*** THIRD FLOP *** [3s 3c 5d]
+*** THIRD TURN *** [3s 3c 5d] [6c]
+*** THIRD RIVER *** [3s 3c 5d 6c] [7d]`.trim())
+      const [h] = parseHandHistory(
+        text.replace('*** SUMMARY ***', '*** THIRD SHOWDOWN ***\nHero collected 100 from pot\n*** SUMMARY ***')
+      )
+      expect(h.extraBoards).toEqual([['Qs', 'Jc', '9s', '8c', 'Ah'], ['3s', '3c', '5d', '6c', '7d']])
+      expect(h.wons.get('Hero')).toBe(4600)
+    })
+
+    it('shares the streets dealt before the all-in', () => {
+      const [h] = parseHandHistory(hand(`
+aaaa1111: calls 200
+Hero: calls 100
+bbbb2222: checks
+*** FLOP *** [Kd 8h 4h]
+Hero: bets 2,800 and is all-in
+bbbb2222: calls 2,800
+aaaa1111: calls 2,800
+*** FIRST TURN *** [Kd 8h 4h] [2h]
+*** FIRST RIVER *** [Kd 8h 4h 2h] [Qc]
+*** SECOND TURN *** [Kd 8h 4h] [Tc]
+*** SECOND RIVER *** [Kd 8h 4h Tc] [Ah]`.trim()))
+      expect(h.communityCards).toEqual(['Kd', '8h', '4h', '2h', 'Qc'])
+      expect(h.extraBoards).toEqual([['Kd', '8h', '4h', 'Tc', 'Ah']])
+      expect(h.allIned.get('Hero')).toBe('flop')
+    })
+  })
 })

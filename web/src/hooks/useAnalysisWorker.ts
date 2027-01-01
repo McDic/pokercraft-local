@@ -14,7 +14,6 @@ import type {
   WorkerMessage,
   WorkerProgress,
   WorkerResult,
-  AllInEquityWorkerData,
   BankrollWorkerResult,
 } from '../workers/analysisWorker'
 import i18n from '../i18n'
@@ -41,7 +40,6 @@ export interface AnalysisState {
   analyzeProgress: AnalysisProgress | null
   tournaments: TournamentSummary[]
   handHistories: HandHistory[]
-  equityData: AllInEquityWorkerData[]
   bankrollResults: BankrollWorkerResult[]
   errors: string[]
   wasmVersion: string
@@ -95,7 +93,6 @@ const initialState: AnalysisState = {
   analyzeProgress: null,
   tournaments: [],
   handHistories: [],
-  equityData: [],
   bankrollResults: [],
   errors: [],
   wasmVersion: '',
@@ -260,7 +257,6 @@ export function useAnalysisWorker(): UseAnalysisWorkerReturn {
             ...prev,
             isAnalyzing: false,
             analyzeProgress: null,
-            equityData: result.equityData || prev.equityData,
             bankrollResults: result.bankrollResults || prev.bankrollResults,
           }))
         }

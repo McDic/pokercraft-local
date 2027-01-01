@@ -148,7 +148,8 @@ export interface HandHistory {
   // Player ID -> amount won
   wons: Map<string, number>
 
-  communityCards: CardString[]
+  communityCards: CardString[]  // The first run's, if the hand was run more than once
+  extraBoards: CardString[][]  // The second run's whole board, then the third's; usually empty
   actionsPreflop: BetAction[]
   actionsFlop: BetAction[]
   actionsTurn: BetAction[]

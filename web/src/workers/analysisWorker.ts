@@ -1,14 +1,12 @@
 /**
  * Web Worker for heavy computation
- * Handles file parsing and equity calculations off the main thread
+ * Handles file parsing and the bankroll simulation off the main thread
  */
 
-import init, { EquityResult, simulate, version } from '../wasm/pokercraft_wasm'
+import init, { simulate, version } from '../wasm/pokercraft_wasm'
 import { loadAndParseFiles, CurrencyRateConverter } from '../parser'
-import type { TournamentSummary, HandHistory, HandStage, ParseResult } from '../types'
+import type { TournamentSummary, ParseResult } from '../types'
 import {
-  getHandHistoryAllInShowdownStreet,
-  getHandHistoryShowdownPlayers,
   getTournamentRRs,
   getTournamentBuyIn,
 } from '../types'
@@ -19,13 +17,12 @@ export interface WorkerMessage {
   type: 'parse' | 'analyze'
   files?: File[]
   tournaments?: TournamentSummary[]
-  handHistories?: HandHistory[]
   allowFreerolls?: boolean
 }
 
 export interface WorkerProgress {
   type: 'progress'
-  stage: 'init' | 'parsing' | 'equity' | 'bankroll' | 'complete'
+  stage: 'init' | 'parsing' | 'bankroll' | 'complete'
   current: number
   total: number
   /**
@@ -42,17 +39,9 @@ export interface WorkerProgress {
 export interface WorkerResult {
   type: 'result'
   parseResult?: ParseResult
-  equityData?: AllInEquityWorkerData[]
   bankrollResults?: BankrollWorkerResult[]
   wasmVersion?: string
   error?: string
-}
-
-export interface AllInEquityWorkerData {
-  handId: string
-  equity: number
-  actualResult: number
-  allInStreet: string
 }
 
 export interface BankrollWorkerResult {
@@ -85,99 +74,6 @@ function postProgress(
     messageKey,
     messageParams,
   } as WorkerProgress)
-}
-
-/**
- * Calculate actual result for a hand (1.0 = won, 0.5 = chopped 2-way, 0 = lost)
- */
-function getActualResult(h: HandHistory): number {
-  const heroWon = h.wons.get('Hero') ?? 0
-  const showdownPlayers = getHandHistoryShowdownPlayers(h)
-
-  if (heroWon === 0) return 0
-
-  const winners = Array.from(h.wons.entries())
-    .filter(([pid, amount]) => showdownPlayers.has(pid) && amount > 0)
-
-  const maxWin = Math.max(...winners.map(([, amount]) => amount))
-  const numWinners = winners.filter(([, amount]) => amount === maxWin).length
-
-  if (heroWon === maxWin) {
-    return 1.0 / numWinners
-  }
-
-  return 0
-}
-
-/**
- * Get community cards at a given street
- */
-function getCommunityAtStreet(h: HandHistory, street: string): string[] {
-  switch (street) {
-    case 'preflop': return []
-    case 'flop': return h.communityCards.slice(0, 3)
-    case 'turn': return h.communityCards.slice(0, 4)
-    case 'river': return h.communityCards.slice(0, 5)
-    default: return []
-  }
-}
-
-/**
- * Calculate equity data for all-in hands
- */
-async function calculateEquityData(handHistories: HandHistory[]): Promise<AllInEquityWorkerData[]> {
-  await ensureWasmInit()
-
-  const results: AllInEquityWorkerData[] = []
-  const eligibleHands: [HandHistory, HandStage][] = []
-  for (const h of handHistories) {
-    const street = getHandHistoryAllInShowdownStreet(h, 'Hero')
-    if (street !== 'preflop' && street !== 'flop' && street !== 'turn') continue
-    const showdown = getHandHistoryShowdownPlayers(h)
-    if (showdown.size >= 2 && showdown.has('Hero')) eligibleHands.push([h, street])
-  }
-
-  let processed = 0
-  for (const [h, street] of eligibleHands) {
-    const heroCards = h.knownCards.get('Hero')
-    if (!heroCards) continue
-
-    // Get opponent cards
-    const opponents: string[][] = []
-    for (const playerId of getHandHistoryShowdownPlayers(h)) {
-      if (playerId === 'Hero') continue
-      const cards = h.knownCards.get(playerId)
-      if (cards) opponents.push([cards[0], cards[1]])
-    }
-    if (opponents.length === 0) continue
-
-    try {
-      const community = getCommunityAtStreet(h, street)
-      const hands = [[heroCards[0], heroCards[1]], ...opponents]
-      const equityResult = new EquityResult(hands, community)
-      const equity = equityResult.getEquity(0)
-      equityResult.free()
-
-      results.push({
-        handId: h.id,
-        equity,
-        actualResult: getActualResult(h),
-        allInStreet: street,
-      })
-    } catch {
-      // Skip failed calculations
-    }
-
-    processed++
-    if (processed % 10 === 0) {
-      postProgress('equity', processed, eligibleHands.length, 'progress.equity', {
-        current: processed,
-        total: eligibleHands.length,
-      })
-    }
-  }
-
-  return results
 }
 
 /**
@@ -230,7 +126,7 @@ async function runBankrollSimulation(tournaments: TournamentSummary[]): Promise<
 
 // Handle messages from main thread
 self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
-  const { type, files, tournaments, handHistories, allowFreerolls } = event.data
+  const { type, files, tournaments, allowFreerolls } = event.data
 
   try {
     if (type === 'parse' && files) {
@@ -254,14 +150,7 @@ self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
     if (type === 'analyze') {
       await ensureWasmInit()
 
-      let equityData: AllInEquityWorkerData[] = []
       let bankrollResults: BankrollWorkerResult[] = []
-
-      // Calculate equity for all-in hands
-      if (handHistories && handHistories.length > 0) {
-        postProgress('equity', 0, 1, 'progress.equityStart')
-        equityData = await calculateEquityData(handHistories)
-      }
 
       // Run bankroll simulation
       if (tournaments && tournaments.length > 0) {
@@ -273,7 +162,6 @@ self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
 
       self.postMessage({
         type: 'result',
-        equityData,
         bankrollResults,
       } as WorkerResult)
     }

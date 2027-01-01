@@ -31,6 +31,7 @@ function createMockHandHistory(overrides: Partial<HandHistory> = {}): HandHistor
     ]),
     wons: new Map(),
     communityCards: [],
+    extraBoards: [],
     actionsPreflop: [],
     actionsFlop: [],
     actionsTurn: [],
