@@ -17,6 +17,7 @@ import {
   DeepDiveCharts,
   ConfirmModal,
   ErrorBoundary,
+  SponsorCard,
 } from './components'
 
 // Hooks
@@ -303,6 +304,10 @@ function App() {
         }}
         onCancel={() => setPendingExport(null)}
       />
+
+      <footer className="app-footer">
+        <SponsorCard />
+      </footer>
     </div>
   )
 }
