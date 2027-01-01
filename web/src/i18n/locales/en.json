@@ -9,6 +9,10 @@
   "header.language": "Language",
   "header.devBuild": "dev build",
 
+  "sponsor.title": "Enjoying Pokercraft Local?",
+  "sponsor.body": "It's free and open source. You can support it on GitHub Sponsors.",
+  "sponsor.cta": "Sponsor",
+
   "uploader.dragDrop": "Drag & drop tournament files here",
   "uploader.supports": "Supports .txt and .zip files from GG Poker",
   "uploader.chooseFiles": "Choose Files",
