@@ -45,6 +45,7 @@ export function makeHandHistory(
     knownCards: new Map(),
     wons: new Map(),
     communityCards: [],
+    extraBoards: [],
     actionsPreflop: [],
     actionsFlop: [],
     actionsTurn: [],

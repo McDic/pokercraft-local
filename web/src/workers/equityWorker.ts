@@ -4,7 +4,8 @@
  * Falls back to full calculation for other cases
  */
 
-import init, { EquityResult, HUPreflopEquityCache } from '../wasm/pokercraft_wasm'
+import init, { HUPreflopEquityCache } from '../wasm/pokercraft_wasm'
+import { actualShare, showdownEquity } from '../analysis/allInResult'
 
 export interface EquityWorkerInput {
   type: 'calculate'
@@ -15,7 +16,7 @@ export interface EquityWorkerInput {
     heroCards: [string, string]
     opponents: string[][]
     communityAtAllIn: string[]
-    actualResult: number
+    boards: string[][]
   }[]
 }
 
@@ -124,15 +125,23 @@ function calculateEquity(
 
   // Full calculation
   fullCalcs++
-  let equityResult: EquityResult | null = null
   try {
-    const allHands = [heroCards, ...opponents]
-    equityResult = new EquityResult(allHands, communityAtAllIn)
-    return equityResult.getEquity(0)
+    return showdownEquity([heroCards, ...opponents], communityAtAllIn)
   } catch {
     return null
-  } finally {
-    equityResult?.free()
+  }
+}
+
+/** The share Hero took, or null if the boards are unusable: no result is better than a wrong one. */
+function calculateActual(
+  heroCards: [string, string],
+  opponents: string[][],
+  boards: string[][]
+): number | null {
+  try {
+    return actualShare([heroCards, ...opponents], boards)
+  } catch {
+    return null
   }
 }
 
@@ -157,13 +166,15 @@ self.onmessage = async (event: MessageEvent<EquityWorkerInput>) => {
         cache
       )
 
-      if (equity !== null) {
+      const actualResult = calculateActual(h.heroCards, h.opponents, h.boards)
+
+      if (equity !== null && actualResult !== null) {
         results.push({
           handId: h.handId,
           tournamentId: h.tournamentId,
           allInStreet: h.allInStreet,
           equity,
-          actualResult: h.actualResult,
+          actualResult,
           communityAtAllIn: h.communityAtAllIn,
         })
       }

@@ -20,6 +20,7 @@ export interface AllInHandData {
   tournamentId: number | null
   allInStreet: HandStage
   equity: number
+  /** The share won against everyone at showdown; see `actualShare`. */
   actualResult: number
   communityAtAllIn: string[]
 }
@@ -44,27 +45,6 @@ function getCommunityAtStreet(h: HandHistory, street: HandStage): string[] {
   }
 }
 
-function getActualResult(h: HandHistory): number {
-  const heroWon = h.wons.get('Hero') ?? 0
-  const showdownPlayers = getHandHistoryShowdownPlayers(h)
-
-  if (heroWon === 0) {
-    return 0
-  }
-
-  const winners = Array.from(h.wons.entries())
-    .filter(([pid, amount]) => showdownPlayers.has(pid) && amount > 0)
-
-  const maxWin = Math.max(...winners.map(([, amount]) => amount))
-  const numWinners = winners.filter(([, amount]) => amount === maxWin).length
-
-  if (heroWon === maxWin) {
-    return 1.0 / numWinners
-  }
-
-  return 0
-}
-
 interface EligibleHand {
   handId: string
   tournamentId: number | null
@@ -72,7 +52,8 @@ interface EligibleHand {
   heroCards: [string, string]
   opponents: string[][]
   communityAtAllIn: string[]
-  actualResult: number
+  /** The final board of each run; more than one only if the hand was run more than once. */
+  boards: string[][]
 }
 
 /**
@@ -105,7 +86,8 @@ function filterEligibleHands(handHistories: HandHistory[]): EligibleHand[] {
       }
     }
 
-    if (opponents.length === 0) continue
+    // With a hand unseen, neither the equity nor the result is known.
+    if (opponents.length !== showdownPlayers.size - 1) continue
 
     const communityAtAllIn = getCommunityAtStreet(h, allInStreet)
 
@@ -116,7 +98,7 @@ function filterEligibleHands(handHistories: HandHistory[]): EligibleHand[] {
       heroCards: [heroCards[0], heroCards[1]],
       opponents,
       communityAtAllIn,
-      actualResult: getActualResult(h),
+      boards: [h.communityCards, ...h.extraBoards],
     })
   }
 

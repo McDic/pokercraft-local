@@ -13,14 +13,16 @@ const LINE4_POSTS_DEAD_MONEY = /^([0-9a-f]+|Hero): posts (?:the )?(ante|big blin
 const LINE5_HOLE_CARDS = '*** HOLE CARDS ***'
 const LINE5_DEALT_TO = /^Dealt to ([0-9a-f]+|Hero)( \[[2-9AKQJT][sdch] [2-9AKQJT][sdch]\])?$/
 
-const LINE6_HEADER_FLOP = /^\*\*\* FLOP \*\*\* \[((?:[2-9AKQJT][sdch] ?){3})\]$/
-const LINE6_HEADER_TURN = /^\*\*\* TURN \*\*\* \[((?:[2-9AKQJT][sdch] ?){3})\] \[([2-9AKQJT][sdch])\]$/
-const LINE6_HEADER_RIVER = /^\*\*\* RIVER \*\*\* \[((?:[2-9AKQJT][sdch] ?){4})\] \[([2-9AKQJT][sdch])\]$/
+// A hand run more than once prints each run's streets as FIRST, SECOND (and THIRD); streets dealt
+// before the all-in are shared and carry no prefix.
+const LINE6_HEADER_FLOP = /^\*\*\* (?:(FIRST|SECOND|THIRD) )?FLOP \*\*\* \[((?:[2-9AKQJT][sdch] ?){3})\]$/
+const LINE6_HEADER_TURN = /^\*\*\* (?:(FIRST|SECOND|THIRD) )?TURN \*\*\* \[((?:[2-9AKQJT][sdch] ?){3})\] \[([2-9AKQJT][sdch])\]$/
+const LINE6_HEADER_RIVER = /^\*\*\* (?:(FIRST|SECOND|THIRD) )?RIVER \*\*\* \[((?:[2-9AKQJT][sdch] ?){4})\] \[([2-9AKQJT][sdch])\]$/
 const LINE6_BETTING_ACTION = /^([0-9a-f]+|Hero): (folds|checks|calls ([\d,]+)|raises ([\d,]+) to ([\d,]+)|bets ([\d,]+))( and is all-in)?$/
 const LINE6_RETURNED_UNCALLED_BET = /^Uncalled bet \(([\d,]+)\) returned to ([0-9a-f]+|Hero)$/
 const LINE6_SHOWS = /^([0-9a-f]+|Hero): shows \[([2-9AKQJT][sdch]( [2-9AKQJT][sdch])?)\]/
 
-const LINE7_HEADER_SHOWDOWN = '*** SHOWDOWN ***'
+const LINE7_HEADER_SHOWDOWN = /^\*\*\* (?:(?:FIRST|SECOND|THIRD) )?SHOWDOWN \*\*\*$/
 const LINE7_COLLECTED = /^([0-9a-f]+|Hero) collected ([\d,]+) from pot$/
 
 const LINE8_HEADER_SUMMARY = '*** SUMMARY ***'
@@ -86,6 +88,7 @@ function createEmptyHandHistory(
     knownCards: new Map(),
     wons: new Map(),
     communityCards: [],
+    extraBoards: [],
     actionsPreflop: [],
     actionsFlop: [],
     actionsTurn: [],
@@ -140,6 +143,18 @@ function postprocessHandHistory(h: HandHistory): HandHistory {
   }
 
   return h
+}
+
+/**
+ * If a street header belongs to the second or a later run, keep that run's board and return true.
+ *
+ * Each header repeats the cards before it, so the latest one holds the run's whole board so far.
+ */
+function recordExtraRun(h: HandHistory, run: string | undefined, dealt: string): boolean {
+  const index = run === 'SECOND' ? 0 : run === 'THIRD' ? 1 : -1
+  if (index < 0) return false
+  h.extraBoards[index] = dealt.split(' ').filter(c => c)
+  return true
 }
 
 /**
@@ -262,8 +277,9 @@ export function parseHandHistory(content: string): HandHistory[] {
 
     // LINE6: Flop header
     else if ((match = LINE6_HEADER_FLOP.exec(line))) {
-      if (!currentHand || currentStage !== 'preflop') continue
-      const cardsStr = match[1]
+      if (!currentHand || recordExtraRun(currentHand, match[1], match[2])) continue
+      if (currentStage !== 'preflop') continue
+      const cardsStr = match[2]
       const cards = cardsStr.split(' ').filter(c => c) as CardString[]
       if (cards.length === 3) {
         currentHand.communityCards.push(...cards)
@@ -273,16 +289,18 @@ export function parseHandHistory(content: string): HandHistory[] {
 
     // LINE6: Turn header
     else if ((match = LINE6_HEADER_TURN.exec(line))) {
-      if (!currentHand || currentStage !== 'flop') continue
-      const turnCard = match[2] as CardString
+      if (!currentHand || recordExtraRun(currentHand, match[1], `${match[2]} ${match[3]}`)) continue
+      if (currentStage !== 'flop') continue
+      const turnCard = match[3] as CardString
       currentHand.communityCards.push(turnCard)
       currentStage = 'turn'
     }
 
     // LINE6: River header
     else if ((match = LINE6_HEADER_RIVER.exec(line))) {
-      if (!currentHand || currentStage !== 'turn') continue
-      const riverCard = match[2] as CardString
+      if (!currentHand || recordExtraRun(currentHand, match[1], `${match[2]} ${match[3]}`)) continue
+      if (currentStage !== 'turn') continue
+      const riverCard = match[3] as CardString
       currentHand.communityCards.push(riverCard)
       currentStage = 'river'
     }
@@ -356,8 +374,8 @@ export function parseHandHistory(content: string): HandHistory[] {
       }
     }
 
-    // LINE7: Showdown header
-    else if (line === LINE7_HEADER_SHOWDOWN) {
+    // LINE7: Showdown header (one per run; what each run pays adds up in `wons`)
+    else if (LINE7_HEADER_SHOWDOWN.test(line)) {
       if (!currentHand) continue
       currentStage = 'showdown'
     }
