@@ -12,7 +12,8 @@ import i18n from '../i18n'
 // the English, so a wording change does not break these tests.
 const NAME = {
   chips: i18n.t('chart.chipHistories.name'),
-  usage: i18n.t('chart.handUsage.name'),
+  usageAll: i18n.t('chart.handUsage.name', { position: 'All' }),
+  usageBtn: i18n.t('chart.handUsage.name', { position: 'BTN' }),
   equity: i18n.t('chart.allInEquity.name'),
 }
 
@@ -23,7 +24,9 @@ const viz = vi.hoisted(() => {
   const chart = () => ({ traces: [{}], layout: {}, caption: [] })
   return {
     getChipHistoriesData: vi.fn(async () => chart()),
-    getHandUsageHeatmapsData: vi.fn(async () => chart()),
+    getHandUsageData: vi.fn(async () =>
+      [null, 0].map(offset => ({ offset, position: offset === null ? 'All' : 'BTN', ...chart() }))
+    ),
   }
 })
 vi.mock('../visualization', () => viz)
@@ -178,18 +181,19 @@ describe('HandHistoryCharts', () => {
     expect(equity.loadEquity).toHaveBeenCalledTimes(1)
     // All three figures were rebuilt in the new language.
     expect(viz.getChipHistoriesData).toHaveBeenCalledTimes(2)
-    expect(viz.getHandUsageHeatmapsData).toHaveBeenCalledTimes(2)
+    expect(viz.getHandUsageData).toHaveBeenCalledTimes(2)
     expect(equity.createAllInEquityChart).toHaveBeenCalledTimes(2)
     expect(chartNames()).toEqual([
       i18n.t('chart.chipHistories.name'),
-      i18n.t('chart.handUsage.name'),
+      i18n.t('chart.handUsage.name', { position: 'All' }),
+      i18n.t('chart.handUsage.name', { position: 'BTN' }),
       i18n.t('chart.allInEquity.name'),
     ])
   })
 
   // Regression: chip histories and hand usage do not depend on the equity data, but they
   // used to live in an effect that had it as a dependency — so every equity result threw
-  // them away and rebuilt them. getHandUsageHeatmapsData is the expensive one.
+  // them away and rebuilt them. getHandUsageData is the expensive one.
   it('builds each hand-derived figure exactly once per upload', async () => {
     await render(makeHands(3))
     await stepUntilEquityInFlight()
@@ -197,8 +201,27 @@ describe('HandHistoryCharts', () => {
     await drain()
 
     expect(viz.getChipHistoriesData).toHaveBeenCalledTimes(1)
-    expect(viz.getHandUsageHeatmapsData).toHaveBeenCalledTimes(1)
-    expect(chartNames()).toEqual([NAME.chips, NAME.usage, NAME.equity])
+    expect(viz.getHandUsageData).toHaveBeenCalledTimes(1)
+    expect(chartNames()).toEqual([NAME.chips, NAME.usageAll, NAME.usageBtn, NAME.equity])
+  })
+
+  it('switches the hand-usage position without rebuilding anything', async () => {
+    await render(makeHands(3))
+    await stepUntilEquityInFlight()
+    await landEquity()
+    await drain()
+
+    const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('.position-buttons button')]
+    const pressed = () =>
+      buttons()
+        .filter(b => b.getAttribute('aria-pressed') === 'true')
+        .map(b => b.textContent)
+    expect(pressed()).toEqual(['All'])
+
+    await act(async () => buttons()[1].click())
+
+    expect(pressed()).toEqual(['BTN'])
+    expect(viz.getHandUsageData).toHaveBeenCalledTimes(1)
   })
 
   // A failure has to be shown — writing it into the progress state, as the component used
@@ -225,7 +248,7 @@ describe('HandHistoryCharts', () => {
     await drain()
 
     expect(banner(), 'the banner outlived the failure that caused it').toBeNull()
-    expect(chartNames()).toHaveLength(3)
+    expect(chartNames()).toHaveLength(4)
   })
 
   it('settles with every figure present, and reports idle', async () => {
@@ -235,7 +258,7 @@ describe('HandHistoryCharts', () => {
     await drain()
 
     expect(isIdle()).toBe(true)
-    expect(chartNames()).toHaveLength(3)
+    expect(chartNames()).toHaveLength(4)
     expect(container.querySelector('.chart-loading')).toBeNull()
   })
 })

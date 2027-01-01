@@ -31,7 +31,7 @@ The web app has four analysis tabs:
 
 1. All-in Equity Analysis
 2. Chip Histories
-3. Hand Usage by Position (VPIP Heatmaps)
+3. Hand Usage by Position (how often each hand is raised, called, limped, or folded)
 
 ### Preflop Situations
 

@@ -4,4 +4,4 @@
  */
 
 export { getChipHistoriesData, type ChipHistoriesData } from './chipHistories'
-export { getHandUsageHeatmapsData, type HandUsageHeatmapsData } from './handUsageHeatmaps'
+export { getHandUsageData, type HandUsageFigure } from './handUsage'
