@@ -1,7 +1,7 @@
 # Changelog
 
 > **Archived, no longer updated.** This file covers the Python desktop app, v1.1.0 through v2.3.0 (January 2026).
-> Since the move to the web app ([PR #1](https://github.com/McDic/pokercraft-local/pull/1), February 2026), the project has no version numbers.
+> The web app that replaced it ([PR #1](https://github.com/McDic/pokercraft-local/pull/1), February 2026) started at 3.0.0 and was bumped up to 3.1.2 ([PR #14](https://github.com/McDic/pokercraft-local/pull/14), May 2026), with no GitHub Releases or entries here. Version numbers haven't been bumped since.
 > Changes are recorded in the [merged pull requests](https://github.com/McDic/pokercraft-local/pulls?q=is%3Apr+is%3Amerged), and the web app's header shows the commit it was built from.
 >
 > The file stays because the notes of every GitHub Release (v1.1.3 through v2.3.0) link here.
