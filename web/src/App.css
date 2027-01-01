@@ -517,7 +517,8 @@
   padding-top: 2rem;
 }
 
-/* GitHub Sponsors card. Wraps to two rows on narrow screens, with the button under the text. */
+/* GitHub Sponsors card. On narrow screens the button wraps to a second row, at the left edge.
+   13rem keeps heart + gap + text on one row down to the 320px minimum width. */
 .sponsor-card {
   display: flex;
   flex-wrap: wrap;
@@ -533,7 +534,8 @@
   font-weight: 400;
 }
 
-.sponsor-card:hover {
+.sponsor-card:hover,
+.sponsor-card:focus-visible {
   color: inherit;
   border-color: #646cff;
 }
@@ -549,7 +551,7 @@
 }
 
 .sponsor-text {
-  flex: 1 1 15rem;
+  flex: 1 1 13rem;
 }
 
 .sponsor-text strong {
@@ -570,7 +572,8 @@
   font-weight: 500;
 }
 
-.sponsor-card:hover .sponsor-cta {
+.sponsor-card:hover .sponsor-cta,
+.sponsor-card:focus-visible .sponsor-cta {
   border-color: #646cff;
 }
 

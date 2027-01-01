@@ -15,8 +15,10 @@ export function SponsorCard() {
 
   return (
     <a className="sponsor-card" href={SPONSORS_URL} target="_blank" rel="noopener noreferrer">
+      {/* U+FE0E asks for the text glyph, so no platform swaps in a colour emoji that ignores
+          the CSS colour. */}
       <span className="sponsor-heart" aria-hidden="true">
-        &#9829;
+        &#9829;&#xFE0E;
       </span>
       <span className="sponsor-text">
         <strong>{t('sponsor.title')}</strong>

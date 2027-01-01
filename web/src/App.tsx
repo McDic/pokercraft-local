@@ -292,6 +292,12 @@ function App() {
         </ErrorBoundary>
       </div>
 
+      {/* Before ConfirmModal, which must stay last in the DOM: it has no focus trap, so Tab past
+          its buttons would otherwise land on this link behind the overlay. */}
+      <footer className="app-footer">
+        <SponsorCard />
+      </footer>
+
       <ConfirmModal
         open={pendingExport !== null}
         title={t('modal.export.title')}
@@ -305,9 +311,6 @@ function App() {
         onCancel={() => setPendingExport(null)}
       />
 
-      <footer className="app-footer">
-        <SponsorCard />
-      </footer>
     </div>
   )
 }
