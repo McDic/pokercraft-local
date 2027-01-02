@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest'
 import { identityT } from '../../test/i18n'
 import type { Control } from './situationControls'
-import { FILTER_CONTROLS, SCOPE_CONTROLS } from './situationControls'
+import { FILTER_CONTROLS, SCOPE_CONTROLS, USAGE_POSITION_CONTROL } from './situationControls'
 import { DEFAULT_FILTERS } from './situationFilters'
 import { DEFAULT_SCOPE } from './handClassProfit'
 
@@ -98,5 +98,13 @@ describe('SCOPE_CONTROLS', () => {
     // `null` is the pooled scope; it must not come back as the number 0, which is the button.
     expect(position.apply(DEFAULT_SCOPE, 'any').heroOffset).toBeNull()
     expect(position.apply(DEFAULT_SCOPE, '0').heroOffset).toBe(0)
+  })
+})
+
+describe('USAGE_POSITION_CONTROL', () => {
+  it('round-trips every position, and keeps the pooled one apart from the button', () => {
+    checkRoundTrip(USAGE_POSITION_CONTROL, null)
+    expect(USAGE_POSITION_CONTROL.apply(0, 'any')).toBeNull()
+    expect(USAGE_POSITION_CONTROL.apply(2, '0')).toBe(0)
   })
 })

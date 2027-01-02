@@ -1,13 +1,14 @@
 /**
- * Preflop situation charts: the ledger, and the hand-class breakdown of one of its rows.
+ * Preflop situation charts: how often Hero takes each action with each hand, what each kind of
+ * decision paid (the ledger), and the hand-class breakdown of one of the ledger's rows.
  *
  * Two layers, and the split is what makes the filters feel instant:
  *
  *   situations — classify every hand into the decisions Hero faced. Depends on the hand
  *                histories and nothing else. O(hands), done exactly once.
- *   figures    — the ledger and the class chart. Depend on the situations, the filters, and
- *                the language. Pure, and a filter change is a re-aggregate over an array in
- *                memory.
+ *   figures    — the usage grids, the ledger and the class chart. Depend on the situations,
+ *                the language, and their own controls (the filters, for the last two). Pure,
+ *                and a filter change is a re-aggregate over an array in memory.
  *
  * Classifying inside the figure layer would work and would be wrong: every dropdown would
  * re-walk the whole hand history, and a session is tens of thousands of hands.
@@ -17,13 +18,15 @@
  * HandHistoryCharts, and for the same reason: a flag can dip to "idle" for a commit at the
  * seam between layers, which is exactly long enough to export a chart that is not there.
  *
- * The two figures are memoized apart. The ledger does not depend on the class chart's
+ * The figures are memoized apart. The ledger does not depend on the class chart's
  * scope, so choosing a different action to break down must not rebuild it.
  */
 
 import { useState, useEffect, useMemo, forwardRef, useImperativeHandle } from 'react'
 import { useTranslation } from 'react-i18next'
 import Plot from './plot'
+import { ChartCaption } from './ChartCaption'
+import { HandUsagePlot } from './HandUsagePlot'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 import type { HandHistory } from '../types'
 import type { Classification } from '../analysis/preflopSituation'
@@ -34,7 +37,9 @@ import type { Control } from '../visualization/handHistory/situationControls'
 import {
   FILTER_CONTROLS,
   SCOPE_CONTROLS,
+  USAGE_POSITION_CONTROL,
 } from '../visualization/handHistory/situationControls'
+import { getHandUsageData, tallyHandUsage } from '../visualization/handHistory/handUsage'
 import type { DeltaFigure } from '../visualization/handHistory/deltaFigure'
 import { getSituationLedgerData } from '../visualization/handHistory/situationLedger'
 import type { HandClassScope } from '../visualization/handHistory/handClassProfit'
@@ -98,6 +103,33 @@ function ControlBar<S>({
   )
 }
 
+/** One control as a row of buttons, for a choice worth flipping through. */
+function ButtonBar<S>({
+  control,
+  state,
+  onChange,
+}: {
+  control: Control<S>
+  state: S
+  onChange: (next: S) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="position-buttons" role="group" aria-label={t(control.labelKey)}>
+      {control.options(t).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={value === control.valueOf(state)}
+          onClick={() => onChange(control.apply(state, value))}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /**
  * A figure and its caption, rendered together — the caption is not optional context.
  *
@@ -134,6 +166,7 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
   function SituationCharts({ handHistories }, ref) {
     const { t, i18n } = useTranslation()
     const [filters, setFilters] = useState<SituationFilters>(DEFAULT_FILTERS)
+    const [usagePosition, setUsagePosition] = useState<number | null>(null)
     const [scope, setScope] = useState<HandClassScope>(DEFAULT_SCOPE)
 
     // Carries the input it was built from, so staleness is a fact rather than a flag.
@@ -142,7 +175,12 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
       from: HandHistory[]
     } | null>(null)
 
+    const hasHands = handHistories.length > 0
+
     useEffect(() => {
+      // Classifying nothing would leave empty charts on screen, claiming Hero never played a
+      // hand, for as long as the first real upload takes to classify.
+      if (!hasHands) return
       let cancelled = false
       classifyHandHistories(handHistories).then(classification => {
         if (!cancelled) setBuilt({ classification, from: handHistories })
@@ -150,9 +188,22 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
       return () => {
         cancelled = true
       }
-    }, [handHistories])
+    }, [handHistories, hasHands])
 
-    const isComputing = built === null || built.from !== handHistories
+    const isComputing = hasHands && (built === null || built.from !== handHistories)
+
+    const usageTallies = useMemo(
+      () => (built === null ? null : tallyHandUsage(built.classification.firstDecisions)),
+      [built]
+    )
+
+    const usage = useMemo(
+      () =>
+        usageTallies === null
+          ? null
+          : getHandUsageData(usageTallies, usagePosition, t),
+      [usageTallies, usagePosition, t]
+    )
 
     const ledger = useMemo(
       () =>
@@ -179,10 +230,12 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
 
     useImperativeHandle(ref, () => ({
       getExportPayload(): SituationExport | null {
-        if (built === null) return null
+        if (built === null || usageTallies === null) return null
 
         return {
           rows: exportableSituations(built.classification.situations),
+          usage: usageTallies,
+          usagePosition,
           // Whatever is on screen right now: the file opens showing the chart you exported,
           // and the dropdowns then move from there.
           filters,
@@ -203,12 +256,24 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
       },
     }))
 
-    if (handHistories.length === 0) {
+    if (!hasHands) {
       return <div className="no-data">{t('charts.noSituationData')}</div>
     }
 
     return (
       <div className="charts-container">
+        {usage && (
+          <section className="chart-section">
+            <ChartCaption lines={usage.caption} />
+            <ButtonBar
+              control={USAGE_POSITION_CONTROL}
+              state={usagePosition}
+              onChange={setUsagePosition}
+            />
+            <HandUsagePlot figure={usage} />
+          </section>
+        )}
+
         <ControlBar controls={FILTER_CONTROLS} state={filters} onChange={setFilters} />
 
         {ledger && <Figure figure={ledger} emptyMessage={t('chart.situation.empty')} />}

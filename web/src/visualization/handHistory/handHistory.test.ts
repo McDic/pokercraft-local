@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { HandHistory } from '../../types'
 import { getChipHistoriesData } from './chipHistories'
-import { getHandUsageHeatmapsData } from './handUsageHeatmaps'
 import { createAllInEquityChart } from './allInEquityAsync'
 import { identityT } from '../../test/i18n'
 import type { Translate } from '../../i18n'
@@ -102,26 +101,6 @@ describe('chipHistories', () => {
   })
 })
 
-describe('handUsageHeatmaps', () => {
-  it('should return empty traces for empty input', async () => {
-    const result = await getHandUsageHeatmapsData([], identityT)
-    // Even with empty input, we still generate the 9 heatmaps (just with no data)
-    expect(result.traces).toHaveLength(9)
-  })
-
-  it('should generate heatmaps with hand data', async () => {
-    const hh = createMockHandHistory()
-    hh.actionsPreflop = [
-      { playerId: 'Hero', action: 'blind', amount: 20, isAllIn: false },
-      { playerId: 'Hero', action: 'raise', amount: 60, isAllIn: false },
-    ]
-
-    const result = await getHandUsageHeatmapsData([hh], identityT)
-    expect(result.traces).toHaveLength(9) // 8 positions + all
-    expect(result.layout.title).toEqual({ text: 'chart.handUsage.title' })
-  })
-})
-
 // Note: allInEquity tests require WASM initialization which isn't available in unit tests.
 // The functionality is tested through integration tests. (createAllInEquityChart itself is pure —
 // it draws pre-computed data — so it can be exercised directly below.)
@@ -134,11 +113,6 @@ describe('every hand-history chart ships a caption', () => {
   it('chip histories: caption present with data and empty', async () => {
     expect((await getChipHistoriesData([hh], identityT)).caption.length).toBeGreaterThan(0)
     expect((await getChipHistoriesData([], identityT)).caption.length).toBeGreaterThan(0)
-  })
-
-  it('hand usage: caption present with data and empty', async () => {
-    expect((await getHandUsageHeatmapsData([hh], identityT)).caption.length).toBeGreaterThan(0)
-    expect((await getHandUsageHeatmapsData([], identityT)).caption.length).toBeGreaterThan(0)
   })
 
   it('all-in equity: caption present with data and empty', () => {

@@ -33,7 +33,10 @@ import {
 } from './situationFilters'
 import { FAMILIES } from './situationLedger'
 
-/** One `<select>`: what it is called, what it offers, and what picking an option means. */
+/**
+ * One `<select>` or row of buttons: what it is called, what it offers, and what picking an
+ * option means.
+ */
 export interface Control<S> {
   /** Stable across renders and languages — React needs a key, and tests need a name. */
   id: string
@@ -51,6 +54,15 @@ const ANY = 'any'
 
 function anyOption(t: Translate): [string, string] {
   return [ANY, t('chart.situation.filter.any')]
+}
+
+// `null` is the pooled "every position" choice, and it shares the wire value with the filters'
+// "Any" — both mean "do not split by this".
+const positionValue = (offset: number | null) => (offset === null ? ANY : String(offset))
+const positionOf = (value: string) => (value === ANY ? null : Number(value))
+
+function positionOptions(t: Translate): Array<[string, string]> {
+  return SCOPE_POSITION_KEYS.map(([offset, key]) => [positionValue(offset), t(key)])
 }
 
 /**
@@ -76,6 +88,7 @@ function bucketControl<S, B extends string>(
   }
 }
 
+/** The filters both profit charts obey. The hand-usage grids are independent of them. */
 export const FILTER_CONTROLS: Array<Control<SituationFilters>> = [
   bucketControl<SituationFilters, OpenerBucket>(
     'opener',
@@ -108,6 +121,15 @@ export const FILTER_CONTROLS: Array<Control<SituationFilters>> = [
   },
 ]
 
+/** Which position's hand-usage grids to show. Rendered as a row of buttons, not a `<select>`. */
+export const USAGE_POSITION_CONTROL: Control<number | null> = {
+  id: 'usagePosition',
+  labelKey: 'chart.handUsage.positions',
+  options: positionOptions,
+  valueOf: positionValue,
+  apply: (_, value) => positionOf(value),
+}
+
 /**
  * The class chart's own two controls.
  *
@@ -126,14 +148,8 @@ export const SCOPE_CONTROLS: Array<Control<HandClassScope>> = [
   {
     id: 'position',
     labelKey: 'chart.handClass.filter.position',
-    options: t =>
-      SCOPE_POSITION_KEYS.map(([offset, key]): [string, string] => [
-        offset === null ? ANY : String(offset),
-        t(key),
-      ]),
-    // `null` is the pooled "every position" scope, and it shares the wire value with the
-    // filters' "Any" — both mean "do not split by this".
-    valueOf: s => (s.heroOffset === null ? ANY : String(s.heroOffset)),
-    apply: (s, value) => ({ ...s, heroOffset: value === ANY ? null : Number(value) }),
+    options: positionOptions,
+    valueOf: s => positionValue(s.heroOffset),
+    apply: (s, value) => ({ ...s, heroOffset: positionOf(value) }),
   },
 ]

@@ -38,7 +38,7 @@ export interface ExportSection {
   prefix: string
   charts: ExportChart[]
   /**
-   * Renders as a *live* block instead of static figures: filter dropdowns, two charts, and
+   * Renders as a *live* block instead of static figures: filter controls, three charts, and
    * enough data to re-aggregate them in the downloaded file.
    *
    * A section has one or the other, never both. The situation tab's charts only mean anything
@@ -129,6 +129,24 @@ const THEME_CSS = `
     min-width: 11rem;
   }
   .situation-filters select:hover { border-color: #555; }
+  .position-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 1rem 0;
+  }
+  .position-buttons button {
+    background: #222;
+    color: #ddd;
+    border: 1px solid #3a3a3a;
+    border-radius: 6px;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.85rem;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .position-buttons button:hover { border-color: #888; }
+  .position-buttons button[aria-pressed='true'] { background: #fff; color: #111; border-color: #fff; }
   .no-data {
     padding: 2rem;
     text-align: center;

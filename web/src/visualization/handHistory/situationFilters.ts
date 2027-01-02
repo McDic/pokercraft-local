@@ -1,5 +1,5 @@
 /**
- * The filters both situation charts narrow their data with.
+ * The filters both profit charts narrow their data with.
  *
  * Shared rather than duplicated because the two charts sit in one tab under one filter bar:
  * if they disagreed about what "Under 15bb" or "Heads-up" meant, the ledger and the hand

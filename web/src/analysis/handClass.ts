@@ -20,7 +20,7 @@
  * suited trash clearly behind. That is the finding; `K7o` versus `K6o` is not.
  *
  * Frequency would survive the 169-cell split — a rate converges far faster than a
- * heavy-tailed mean — which is exactly why the VPIP heatmap can be a grid and this cannot.
+ * heavy-tailed mean — which is exactly why hand usage can be drawn as a grid and this cannot.
  *
  * ## The classes
  *

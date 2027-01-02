@@ -6,8 +6,8 @@
  *   data          — the WASM all-in equity pass. Depends on the hand histories, and
  *                   nothing else. Expensive: a pool of Web Workers that cannot be
  *                   aborted once started.
- *   hand figures  — chip histories and hand-usage heatmaps. Depend on the hand
- *                   histories and the language. Cheap and pure.
+ *   hand figures  — chip histories. Depend on the hand histories and the language.
+ *                   Cheap and pure.
  *   equity figure — the all-in equity chart. Depends on the equity data and the
  *                   language. Cheap and pure.
  *
@@ -89,7 +89,7 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
   const [dataProgress, setDataProgress] = useState<Progress>({ messageKey: null, percentage: 0 })
 
   const [handFigures, setHandFigures] = useState<Built<
-    { chipHistories: ChartData; handUsage: ChartData },
+    { chipHistories: ChartData },
     HandHistory[]
   > | null>(null)
   const [equityFigure, setEquityFigure] = useState<Built<ChartData, EquityData> | null>(null)
@@ -164,7 +164,6 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
       const charts: ExportChart[] = []
       if (handFigures) {
         charts.push({ name: t('chart.chipHistories.name'), ...handFigures.figure.chipHistories })
-        charts.push({ name: t('chart.handUsage.name'), ...handFigures.figure.handUsage })
       }
       if (equityFigure) {
         charts.push({ name: t('chart.allInEquity.name'), ...equityFigure.figure })
@@ -264,9 +263,7 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
       await yieldToBrowser()
 
       try {
-        const { getChipHistoriesData, getHandUsageHeatmapsData } = await import(
-          '../visualization'
-        )
+        const { getChipHistoriesData } = await import('../visualization')
         if (isStale()) return
 
         setDrawProgress({ messageKey: 'progress.chart.chipHistories', percentage: 10 })
@@ -274,13 +271,8 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
         const chipHistories = await getChipHistoriesData(handHistories, t)
         if (isStale()) return
 
-        setDrawProgress({ messageKey: 'progress.chart.handUsage', percentage: 15 })
-        await yieldToBrowser()
-        const handUsage = await getHandUsageHeatmapsData(handHistories, t)
-        if (isStale()) return
-
         setHandFigures({
-          figure: { chipHistories, handUsage },
+          figure: { chipHistories },
           from: handHistories,
           language,
         })
@@ -354,7 +346,6 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
   }
 
   const chipHistories = handFigures?.figure.chipHistories
-  const handUsage = handFigures?.figure.handUsage
   const allInEquity = equityFigure?.figure
 
   return (
@@ -388,19 +379,6 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
           <Plot
             data={chipHistories.traces}
             layout={{ ...chipHistories.layout, autosize: true }}
-            useResizeHandler
-            style={{ width: '100%', height: '900px' }}
-            config={PLOT_CONFIG}
-          />
-        </section>
-      )}
-
-      {handUsage && handUsage.traces.length > 0 && (
-        <section className="chart-section">
-          <ChartCaption lines={handUsage.caption} />
-          <Plot
-            data={handUsage.traces}
-            layout={{ ...handUsage.layout, autosize: true }}
             useResizeHandler
             style={{ width: '100%', height: '900px' }}
             config={PLOT_CONFIG}
