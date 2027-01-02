@@ -22,6 +22,17 @@ describe('mergeTournaments', () => {
     expect(merged.map(t => t.id)).toEqual([1, 2])
   })
 
+  it('drops repeats within one batch, keeping the first copy', () => {
+    const merged = mergeTournaments([], [
+      makeTournament(1, { myRank: 10 }),
+      makeTournament(2),
+      makeTournament(1, { myRank: 20 }),
+    ])
+
+    expect(merged.map(t => t.id)).toEqual([1, 2])
+    expect(merged[0].myRank).toBe(10)
+  })
+
   // TournamentCharts treats a changed array identity as "the data changed", so a
   // merge that adds nothing must not hand back a fresh array.
   it('returns the existing array itself when nothing new is added', () => {
@@ -49,6 +60,17 @@ describe('mergeHandHistories', () => {
     ])
 
     expect(merged.map(h => h.id)).toEqual(['TM1', 'TM2', 'TM3'])
+  })
+
+  it('drops repeats within one batch, keeping the first copy', () => {
+    const merged = mergeHandHistories([], [
+      makeHandHistory('TM1', { level: 1 }),
+      makeHandHistory('TM2'),
+      makeHandHistory('TM1', { level: 2 }),
+    ])
+
+    expect(merged.map(h => h.id)).toEqual(['TM1', 'TM2'])
+    expect(merged[0].level).toBe(1)
   })
 
   it('returns the existing array itself when nothing new is added', () => {

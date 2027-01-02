@@ -46,6 +46,19 @@ export interface AnalysisState {
 }
 
 /**
+ * The items of `newItems` whose ID is not in `existing`, each ID once. The first copy wins, so
+ * uploading files together gives the same result as uploading them one by one in the same order.
+ */
+function withoutDuplicates<T extends { id: string | number }>(existing: T[], newItems: T[]): T[] {
+  const seen = new Set(existing.map(item => item.id))
+  return newItems.filter(item => {
+    if (seen.has(item.id)) return false
+    seen.add(item.id)
+    return true
+  })
+}
+
+/**
  * Merge tournaments, deduplicating by tournament ID and sorting by start time.
  * Returns `existing` itself when nothing new was added, so consumers can treat a
  * changed array identity as "the data really changed".
@@ -54,8 +67,7 @@ export function mergeTournaments(
   existing: TournamentSummary[],
   newItems: TournamentSummary[]
 ): TournamentSummary[] {
-  const existingIds = new Set(existing.map(t => t.id))
-  const uniqueNew = newItems.filter(t => !existingIds.has(t.id))
+  const uniqueNew = withoutDuplicates(existing, newItems)
   if (uniqueNew.length === 0) return existing
   return [...existing, ...uniqueNew].sort(
     (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
@@ -70,8 +82,7 @@ export function mergeHandHistories(
   existing: HandHistory[],
   newItems: HandHistory[]
 ): HandHistory[] {
-  const existingIds = new Set(existing.map(h => h.id))
-  const uniqueNew = newItems.filter(h => !existingIds.has(h.id))
+  const uniqueNew = withoutDuplicates(existing, newItems)
   if (uniqueNew.length === 0) return existing
   return [...existing, ...uniqueNew].sort(
     (a, b) => new Date(a.datetime).getTime() - new Date(b.datetime).getTime()
