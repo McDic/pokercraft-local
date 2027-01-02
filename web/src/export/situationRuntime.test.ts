@@ -211,6 +211,23 @@ describe('mount', () => {
     expect(selects(root)[1].value).toBe('short')
   })
 
+  it('nests each chart under every row of controls that affects it', () => {
+    const root = document.createElement('div')
+    mount(root, payload(corpus()))
+
+    /** How many rows of controls a chart hangs from. */
+    const depth = (el: HTMLElement) => {
+      let n = 0
+      for (let at = el.parentElement; at; at = at.parentElement) {
+        if (at.className === 'control-thread') n++
+      }
+      return n
+    }
+    // The usage grids obey no filter, the ledger obeys the filters, and the class chart obeys
+    // the filters and its own scope.
+    expect(drawn.map(d => depth(d.el))).toEqual([0, 1, 2])
+  })
+
   it('re-aggregates when a filter changes', () => {
     const situations = corpus()
     const root = document.createElement('div')

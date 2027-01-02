@@ -13,6 +13,7 @@ import { getVersionInfo } from '../utils/version'
 import type { Translate, TranslationKey } from '../i18n'
 import type { SituationExport } from './situationPayload'
 import { toLightLayout } from './lightTheme'
+import controlThreadCss from '../components/controlThread.css?raw'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 
 export interface ExportChart {
@@ -111,6 +112,10 @@ const THEME_CSS = `
     border: 1px solid #2c2c2c;
     border-radius: 8px;
   }
+  /* Inside a thread the spacing belongs to controlThread.css, or its lines fall short. */
+  .control-thread > .situation-filters,
+  .control-child .chart-container,
+  .control-child .no-data { margin: 0; }
   .situation-filters label {
     display: flex;
     flex-direction: column;
@@ -252,7 +257,7 @@ export function generateExportHTML(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(t('export.title'))}</title>
   <script src="${escapeHtml(PLOTLY_CDN)}"></script>
-  <style>${THEME_CSS}</style>
+  <style>${THEME_CSS}${controlThreadCss}</style>
 </head>
 <body>
   <div class="export-header">

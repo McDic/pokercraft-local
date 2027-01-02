@@ -1,0 +1,67 @@
+/* Which charts a row of controls affects, drawn the way comment threads draw replies: a line
+   runs down from the controls and branches to everything they apply to.
+
+   One file for two pages. The app imports it, and htmlExport.ts inlines it into the exported
+   file, which builds the same class names without React. */
+
+.control-children {
+  --thread-indent: 28px;
+  --thread-gap: 1.5rem;
+  /* Set here rather than on .control-thread, so a highlight stops at its own level instead of
+     being inherited by the threads inside. */
+  --thread-line: #4a4a46;
+  display: flex;
+  flex-direction: column;
+  gap: var(--thread-gap);
+  padding: var(--thread-gap) 0 0 var(--thread-indent);
+}
+
+.control-child {
+  position: relative;
+  min-width: 0;
+}
+
+/* The branch: down from the controls, then a curve into this child. */
+.control-child::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--thread-gap));
+  left: calc(-1 * var(--thread-indent) + 10px);
+  width: calc(var(--thread-indent) - 14px);
+  height: calc(var(--thread-gap) + 1.75rem);
+  border: solid var(--thread-line);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 12px;
+}
+
+/* The trunk, carrying on past this child to the next one. */
+.control-child:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--thread-gap));
+  bottom: 0;
+  left: calc(-1 * var(--thread-indent) + 10px);
+  border-left: 2px solid var(--thread-line);
+}
+
+/* Using a row of controls lights up the line to what it changes. */
+.control-thread:has(> .situation-filters:hover) > .control-children,
+.control-thread:has(> .situation-filters:focus-within) > .control-children {
+  --thread-line: #a3a199;
+}
+
+@media (max-width: 768px) {
+  .control-children {
+    --thread-indent: 12px;
+  }
+
+  .control-child::before {
+    left: calc(-1 * var(--thread-indent) + 2px);
+    width: calc(var(--thread-indent) - 4px);
+    border-bottom-left-radius: 8px;
+  }
+
+  .control-child:not(:last-child)::after {
+    left: calc(-1 * var(--thread-indent) + 2px);
+  }
+}
