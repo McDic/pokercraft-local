@@ -4,7 +4,7 @@
  */
 
 import JSZip from 'jszip'
-import type { TournamentSummary, HandHistory, ParseResult } from '../types'
+import type { TournamentSummary, HandHistory, LoadResult } from '../types'
 import { CurrencyRateConverter } from './utils'
 import { parseTournamentSummary, isTournamentSummaryFile } from './tournamentParser'
 import { parseHandHistory, isHandHistoryFile } from './handHistoryParser'
@@ -103,15 +103,15 @@ export async function loadAndParseFiles(
   rateConverter: CurrencyRateConverter,
   allowFreerolls: boolean = false,
   onProgress?: (current: number, total: number, stage: 'loading' | 'parsing') => void
-): Promise<ParseResult> {
+): Promise<LoadResult> {
   const fileArray = Array.from(files)
-  const loaded: LoadedFile[] = []
+  const loaded: (LoadedFile & { fileIndex: number })[] = []
 
   // Load files with progress
   for (let i = 0; i < fileArray.length; i++) {
     const file = fileArray[i]
     const fileLoaded = await loadFile(file)
-    loaded.push(...fileLoaded)
+    loaded.push(...fileLoaded.map(inner => ({ ...inner, fileIndex: i })))
 
     // Yield every 10 files or at the end
     if ((i + 1) % 10 === 0 || i === fileArray.length - 1) {
@@ -123,13 +123,16 @@ export async function loadAndParseFiles(
   const tournaments: TournamentSummary[] = []
   const handHistories: HandHistory[] = []
   const errors: string[] = []
+  const countsByFile = fileArray.map(() => ({ tournaments: 0, handHistories: 0 }))
 
   // Parse files with progress
   for (let i = 0; i < loaded.length; i++) {
-    const { name, content } = loaded[i]
+    const { name, content, fileIndex } = loaded[i]
     const result = parseFileContent(name, content, rateConverter, allowFreerolls)
     tournaments.push(...result.tournaments)
     handHistories.push(...result.handHistories)
+    countsByFile[fileIndex].tournaments += result.tournaments.length
+    countsByFile[fileIndex].handHistories += result.handHistories.length
     if (result.error) {
       errors.push(`${name}: ${result.error}`)
     }
@@ -141,5 +144,5 @@ export async function loadAndParseFiles(
     }
   }
 
-  return { tournaments, handHistories, errors }
+  return { tournaments, handHistories, errors, countsByFile }
 }

@@ -5,7 +5,7 @@
 
 import init, { simulate, version } from '../wasm/pokercraft_wasm'
 import { loadAndParseFiles, CurrencyRateConverter } from '../parser'
-import type { TournamentSummary, ParseResult } from '../types'
+import type { TournamentSummary, LoadResult } from '../types'
 import {
   getTournamentRRs,
   getTournamentBuyIn,
@@ -38,7 +38,7 @@ export interface WorkerProgress {
 
 export interface WorkerResult {
   type: 'result'
-  parseResult?: ParseResult
+  parseResult?: LoadResult
   bankrollResults?: BankrollWorkerResult[]
   wasmVersion?: string
   error?: string

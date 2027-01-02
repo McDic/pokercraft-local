@@ -15,6 +15,7 @@ import {
   SituationCharts,
   type SituationChartsRef,
   DeepDiveCharts,
+  SavedFilesBar,
   ConfirmModal,
   ErrorBoundary,
   SponsorCard,
@@ -22,6 +23,7 @@ import {
 
 // Hooks
 import { useAnalysisWorker } from './hooks/useAnalysisWorker'
+import { useSavedFiles } from './hooks/useSavedFiles'
 
 // Export
 import { generateExportHTML, downloadHTML, type ExportChart } from './export/htmlExport'
@@ -93,6 +95,10 @@ function App() {
   const { t, i18n } = useTranslation()
   const [activeTab, setActiveTab] = useState<ChartTab>('tournament')
   const [pendingExport, setPendingExport] = useState<ExportRequest | null>(null)
+  /** An upload waiting for the user to say whether to keep its files. */
+  const [pendingUpload, setPendingUpload] = useState<File[] | null>(null)
+  const [isConfirmingClear, setIsConfirmingClear] = useState(false)
+  const savedFiles = useSavedFiles()
   const tournamentChartsRef = useRef<TournamentChartsRef>(null)
   const handHistoryChartsRef = useRef<HandHistoryChartsRef>(null)
   const situationChartsRef = useRef<SituationChartsRef>(null)
@@ -109,7 +115,30 @@ function App() {
     errors,
     parseFiles,
     runAnalysis,
-  } = useAnalysisWorker()
+  } = useAnalysisWorker(savedFiles.save)
+
+  const handleFilesSelected = (selected: FileList | File[]) => {
+    const files = Array.from(selected)
+    if (!savedFiles.mustAsk) {
+      parseFiles(files)
+      return
+    }
+    setPendingUpload(files)
+    // The dialog says what will happen to the files already saved, so it needs the current count.
+    // It opens once that is done.
+    savedFiles.recount()
+  }
+
+  const answerKeep = (keep: boolean) => {
+    savedFiles.answer(keep)
+    if (pendingUpload) parseFiles(pendingUpload)
+    setPendingUpload(null)
+  }
+
+  const handleRestore = async () => {
+    const files = await savedFiles.restore()
+    if (files.length > 0) parseFiles(files)
+  }
 
   // Auto-run analysis whenever the tournament set actually changes. `tournaments`
   // keeps its identity when a parse adds nothing new, so this fires exactly once
@@ -228,11 +257,24 @@ function App() {
       />
 
       <FileUploader
-        onFilesSelected={parseFiles}
+        onFilesSelected={handleFilesSelected}
         isParsing={isParsing}
         parseProgress={parseProgress}
         tournamentCount={tournaments.length}
         handHistoryCount={handHistories.length}
+        savedFilesStatus={savedFiles.status}
+        savedCount={savedFiles.savedCount}
+        onRestore={handleRestore}
+        onStartFresh={savedFiles.startFresh}
+      />
+
+      <SavedFilesBar
+        savedCount={savedFiles.savedCount}
+        savedThisVisit={savedFiles.savedThisVisit}
+        isUnavailable={savedFiles.status === 'unavailable'}
+        isClearing={savedFiles.isClearing}
+        error={savedFiles.error}
+        onClear={() => setIsConfirmingClear(true)}
       />
 
       {errors.length > 0 && (
@@ -292,8 +334,8 @@ function App() {
         </ErrorBoundary>
       </div>
 
-      {/* Before ConfirmModal, which must stay last in the DOM: it has no focus trap, so Tab past
-          its buttons would otherwise land on this link behind the overlay. */}
+      {/* Before the ConfirmModals, which must stay last in the DOM: they have no focus trap, so Tab
+          past their buttons would otherwise land on this link behind the overlay. */}
       <footer className="app-footer">
         <SponsorCard />
       </footer>
@@ -311,6 +353,35 @@ function App() {
         onCancel={() => setPendingExport(null)}
       />
 
+      {/* Dismissing this one counts as "No thanks", so nothing is ever saved by accident. */}
+      <ConfirmModal
+        open={pendingUpload !== null && savedFiles.status === 'ready'}
+        title={t('modal.keep.title')}
+        message={
+          savedFiles.keepEffect === 'first'
+            ? t('modal.keep.message.first')
+            : savedFiles.keepEffect === 'add'
+              ? t('modal.keep.message.add', { value: savedFiles.savedCount })
+              : t('modal.keep.message.replace', { value: savedFiles.savedCount })
+        }
+        confirmLabel={t('modal.keep.confirm')}
+        cancelLabel={t('modal.keep.decline')}
+        onConfirm={() => answerKeep(true)}
+        onCancel={() => answerKeep(false)}
+      />
+
+      <ConfirmModal
+        open={isConfirmingClear}
+        title={t('modal.clear.title')}
+        message={t('modal.clear.message')}
+        confirmLabel={t('modal.clear.confirm')}
+        cancelLabel={t('modal.cancel')}
+        onConfirm={() => {
+          setIsConfirmingClear(false)
+          savedFiles.clear()
+        }}
+        onCancel={() => setIsConfirmingClear(false)}
+      />
     </div>
   )
 }

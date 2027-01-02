@@ -101,7 +101,12 @@ const file = (name: string) => new File(['x'], name)
 
 const parseResult = (tournaments: ReturnType<typeof makeTournament>[] = []) => ({
   type: 'result',
-  parseResult: { tournaments, handHistories: [], errors: [] },
+  parseResult: {
+    tournaments,
+    handHistories: [],
+    errors: [],
+    countsByFile: [{ tournaments: tournaments.length, handHistories: 0 }],
+  },
 })
 
 describe('useAnalysisWorker parse queue', () => {

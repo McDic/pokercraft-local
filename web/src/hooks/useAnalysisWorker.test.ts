@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mergeTournaments, mergeHandHistories } from './useAnalysisWorker'
+import { filesWithNewData, mergeTournaments, mergeHandHistories } from './useAnalysisWorker'
 import { makeTournament, makeHandHistory } from '../test/fixtures'
 
 const at = (day: number) => new Date(2026, 0, day)
@@ -96,5 +96,28 @@ describe('mergeHandHistories', () => {
 
     expect(mergeHandHistories(existing, [])).toBe(existing)
     expect(mergeHandHistories(existing, [makeHandHistory('TM1')])).toBe(existing)
+  })
+})
+
+describe('filesWithNewData', () => {
+  const files = ['both', 'nothing', 'known', 'hand', 'repeat'].map(name => new File([], name))
+
+  it('matches tournaments and hands to the file they came from', () => {
+    const parsed = {
+      tournaments: [makeTournament(1), makeTournament(2), makeTournament(1), makeTournament(2)],
+      handHistories: [makeHandHistory('TM1'), makeHandHistory('TM2'), makeHandHistory('TM2')],
+      errors: [],
+      countsByFile: [
+        { tournaments: 2, handHistories: 1 },
+        { tournaments: 0, handHistories: 0 },
+        { tournaments: 1, handHistories: 0 },
+        { tournaments: 0, handHistories: 1 },
+        { tournaments: 1, handHistories: 1 },
+      ],
+    }
+    const existing = { tournaments: [makeTournament(1)], handHistories: [makeHandHistory('TM1')] }
+
+    const names = filesWithNewData(files, parsed, existing).map(f => f.name)
+    expect(names).toEqual(['both', 'hand'])
   })
 })
