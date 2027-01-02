@@ -135,6 +135,8 @@ describe('generateExportHTML', () => {
         charts: [],
         situation: {
           rows: [[2, 2, 0, 2, 2, 2.5, 30, 6, 1.25, 'Ah', 'Kd']],
+          usage: [],
+          usagePosition: null,
           filters: DEFAULT_FILTERS,
           scope: DEFAULT_SCOPE,
           strings: { 'chart.situation.empty': 'nothing here' },

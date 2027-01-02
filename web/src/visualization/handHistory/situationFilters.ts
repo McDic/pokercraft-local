@@ -65,14 +65,14 @@ export const TABLE_BUCKET_KEYS: Array<[TableBucket, TranslationKey]> = [
   ['full', 'chart.situation.table.full'],
 ]
 
-function stackBucketOf(stackBB: number): StackBucket {
+export function stackBucketOf(stackBB: number): StackBucket {
   if (stackBB < 15) return 'short'
   if (stackBB < 25) return 'mid'
   if (stackBB < 40) return 'deepish'
   return 'deep'
 }
 
-function tableBucketOf(tableSize: number): TableBucket {
+export function tableBucketOf(tableSize: number): TableBucket {
   if (tableSize <= 2) return 'headsUp'
   if (tableSize <= 6) return 'shorthanded'
   return 'full'

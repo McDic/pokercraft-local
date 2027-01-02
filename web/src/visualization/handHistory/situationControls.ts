@@ -53,6 +53,15 @@ function anyOption(t: Translate): [string, string] {
   return [ANY, t('chart.situation.filter.any')]
 }
 
+// `null` is the pooled "every position" choice, and it shares the wire value with the filters'
+// "Any" — both mean "do not split by this".
+const positionValue = (offset: number | null) => (offset === null ? ANY : String(offset))
+const positionOf = (value: string) => (value === ANY ? null : Number(value))
+
+function positionOptions(t: Translate): Array<[string, string]> {
+  return SCOPE_POSITION_KEYS.map(([offset, key]) => [positionValue(offset), t(key)])
+}
+
 /**
  * A bucket dropdown: "Any", then one option per bucket.
  *
@@ -76,14 +85,8 @@ function bucketControl<S, B extends string>(
   }
 }
 
-export const FILTER_CONTROLS: Array<Control<SituationFilters>> = [
-  bucketControl<SituationFilters, OpenerBucket>(
-    'opener',
-    'chart.situation.filter.opener',
-    OPENER_BUCKET_KEYS,
-    f => f.openerBucket,
-    (f, openerBucket) => ({ ...f, openerBucket })
-  ),
+/** The filters every chart in the tab obeys, the hand-usage grids included. */
+export const SHARED_FILTER_CONTROLS: Array<Control<SituationFilters>> = [
   bucketControl<SituationFilters, StackBucket>(
     'stack',
     'chart.situation.filter.stack',
@@ -98,6 +101,22 @@ export const FILTER_CONTROLS: Array<Control<SituationFilters>> = [
     f => f.tableBucket,
     (f, tableBucket) => ({ ...f, tableBucket })
   ),
+]
+
+/**
+ * The filters only the two profit charts obey, shown beside them for that reason.
+ *
+ * An opener cannot narrow "Folded to me", where nobody has raised; and the grids have their
+ * own way of marking a small sample, which is to fade the cell.
+ */
+export const PROFIT_FILTER_CONTROLS: Array<Control<SituationFilters>> = [
+  bucketControl<SituationFilters, OpenerBucket>(
+    'opener',
+    'chart.situation.filter.opener',
+    OPENER_BUCKET_KEYS,
+    f => f.openerBucket,
+    (f, openerBucket) => ({ ...f, openerBucket })
+  ),
   {
     id: 'minSample',
     labelKey: 'chart.situation.filter.minSample',
@@ -107,6 +126,15 @@ export const FILTER_CONTROLS: Array<Control<SituationFilters>> = [
     apply: (f, value) => ({ ...f, minSample: Number(value) }),
   },
 ]
+
+/** Which position's hand-usage grids to show. Rendered as a row of buttons, not a `<select>`. */
+export const USAGE_POSITION_CONTROL: Control<number | null> = {
+  id: 'usagePosition',
+  labelKey: 'chart.handUsage.positions',
+  options: positionOptions,
+  valueOf: positionValue,
+  apply: (_, value) => positionOf(value),
+}
 
 /**
  * The class chart's own two controls.
@@ -126,14 +154,8 @@ export const SCOPE_CONTROLS: Array<Control<HandClassScope>> = [
   {
     id: 'position',
     labelKey: 'chart.handClass.filter.position',
-    options: t =>
-      SCOPE_POSITION_KEYS.map(([offset, key]): [string, string] => [
-        offset === null ? ANY : String(offset),
-        t(key),
-      ]),
-    // `null` is the pooled "every position" scope, and it shares the wire value with the
-    // filters' "Any" — both mean "do not split by this".
-    valueOf: s => (s.heroOffset === null ? ANY : String(s.heroOffset)),
-    apply: (s, value) => ({ ...s, heroOffset: value === ANY ? null : Number(value) }),
+    options: positionOptions,
+    valueOf: s => positionValue(s.heroOffset),
+    apply: (s, value) => ({ ...s, heroOffset: positionOf(value) }),
   },
 ]

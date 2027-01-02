@@ -31,12 +31,12 @@ The web app has four analysis tabs:
 
 1. All-in Equity Analysis
 2. Chip Histories
-3. Hand Usage by Position (how often each hand is raised, called, limped, or folded)
 
 ### Preflop Situations
 
-1. Preflop Decision Profit by Position (Δbb vs. folding, with filters)
-2. Profit by Hand Class
+1. Hand Usage by Position (how often each hand is raised, called, limped, or folded)
+2. Preflop Decision Profit by Position (Δbb vs. folding, with filters)
+3. Profit by Hand Class
 
 ### Deep Dive
 

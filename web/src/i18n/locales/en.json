@@ -59,7 +59,6 @@
   "progress.chart.rrByRank": "Generating RR by rank...",
   "progress.chart.bankroll": "Generating bankroll analysis...",
   "progress.chart.chipHistories": "Generating chip histories...",
-  "progress.chart.handUsage": "Generating hand usage charts...",
   "progress.chart.equityCache": "Checking equity cache...",
   "progress.chart.allInEquity": "Generating all-in equity...",
   "progress.chart.equity": "Calculating equity: {{current}}/{{total}} all-ins...",
@@ -188,7 +187,6 @@
   "chart.chipHistories.trace.tournament": "{{name}} ({{date}} / Trial #{{trial}})",
   "chart.chipHistories.trace.unknownTournament": "Unknown Tournament (Trial #{{trial}})",
 
-  "chart.handUsage.name": "Hand Usage: {{position}}",
   "chart.handUsage.title": "Hand Usage: {{position}}",
   "chart.handUsage.positions": "Position",
   "chart.handUsage.caption.cells": "Each cell is a starting hand (pairs on the diagonal, suited above, offsuit below), split by how often you took each action with it. These are your own frequencies, not solver advice.",

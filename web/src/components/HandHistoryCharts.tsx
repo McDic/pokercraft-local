@@ -6,8 +6,8 @@
  *   data          — the WASM all-in equity pass. Depends on the hand histories, and
  *                   nothing else. Expensive: a pool of Web Workers that cannot be
  *                   aborted once started.
- *   hand figures  — chip histories and hand-usage grids. Depend on the hand
- *                   histories and the language. Cheap and pure.
+ *   hand figures  — chip histories. Depend on the hand histories and the language.
+ *                   Cheap and pure.
  *   equity figure — the all-in equity chart. Depends on the equity data and the
  *                   language. Cheap and pure.
  *
@@ -29,11 +29,9 @@ import { useTranslation } from 'react-i18next'
 import Plot from './plot'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 import { ChartCaption } from './ChartCaption'
-import { HandUsagePlot } from './HandUsagePlot'
 import type { Data, Layout } from 'plotly.js'
 import type { HandHistory } from '../types'
 import type { AllInHandData, LuckScore } from '../visualization/handHistory/allInEquityAsync'
-import type { HandUsageFigure } from '../visualization/handHistory/handUsage'
 import type { ExportChart } from '../export/htmlExport'
 import type { TranslationKey } from '../i18n'
 import { yieldToBrowser } from '../utils'
@@ -91,12 +89,10 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
   const [dataProgress, setDataProgress] = useState<Progress>({ messageKey: null, percentage: 0 })
 
   const [handFigures, setHandFigures] = useState<Built<
-    { chipHistories: ChartData; handUsage: HandUsageFigure[] },
+    { chipHistories: ChartData },
     HandHistory[]
   > | null>(null)
   const [equityFigure, setEquityFigure] = useState<Built<ChartData, EquityData> | null>(null)
-  /** Which position's hand usage is on screen; an offset from the button, `null` for all. */
-  const [usagePosition, setUsagePosition] = useState<number | null>(null)
   const [drawProgress, setDrawProgress] = useState<Progress>({ messageKey: null, percentage: 0 })
 
   // Kept apart from `progress`, because the progress block only renders while work is
@@ -168,16 +164,6 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
       const charts: ExportChart[] = []
       if (handFigures) {
         charts.push({ name: t('chart.chipHistories.name'), ...handFigures.figure.chipHistories })
-        // A static file has no position buttons, so it gets every position. They share one
-        // caption, which would otherwise be repeated above each.
-        handFigures.figure.handUsage.forEach(({ position, traces, layout, caption }, i) => {
-          charts.push({
-            name: t('chart.handUsage.name', { position }),
-            traces,
-            layout,
-            caption: i === 0 ? caption : [],
-          })
-        })
       }
       if (equityFigure) {
         charts.push({ name: t('chart.allInEquity.name'), ...equityFigure.figure })
@@ -277,9 +263,7 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
       await yieldToBrowser()
 
       try {
-        const { getChipHistoriesData, getHandUsageData } = await import(
-          '../visualization'
-        )
+        const { getChipHistoriesData } = await import('../visualization')
         if (isStale()) return
 
         setDrawProgress({ messageKey: 'progress.chart.chipHistories', percentage: 10 })
@@ -287,13 +271,8 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
         const chipHistories = await getChipHistoriesData(handHistories, t)
         if (isStale()) return
 
-        setDrawProgress({ messageKey: 'progress.chart.handUsage', percentage: 15 })
-        await yieldToBrowser()
-        const handUsage = await getHandUsageData(handHistories, t)
-        if (isStale()) return
-
         setHandFigures({
-          figure: { chipHistories, handUsage },
+          figure: { chipHistories },
           from: handHistories,
           language,
         })
@@ -367,8 +346,6 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
   }
 
   const chipHistories = handFigures?.figure.chipHistories
-  const handUsages = handFigures?.figure.handUsage
-  const handUsage = handUsages?.find(figure => figure.offset === usagePosition)
   const allInEquity = equityFigure?.figure
 
   return (
@@ -406,25 +383,6 @@ export const HandHistoryCharts = forwardRef<HandHistoryChartsRef, HandHistoryCha
             style={{ width: '100%', height: '900px' }}
             config={PLOT_CONFIG}
           />
-        </section>
-      )}
-
-      {handUsages && handUsage && (
-        <section className="chart-section">
-          <ChartCaption lines={handUsage.caption} />
-          <div className="position-buttons" role="group" aria-label={t('chart.handUsage.positions')}>
-            {handUsages.map(({ offset, position }) => (
-              <button
-                key={offset ?? 'all'}
-                type="button"
-                aria-pressed={offset === usagePosition}
-                onClick={() => setUsagePosition(offset)}
-              >
-                {position}
-              </button>
-            ))}
-          </div>
-          <HandUsagePlot figure={handUsage} />
         </section>
       )}
 

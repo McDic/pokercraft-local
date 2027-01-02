@@ -15,8 +15,8 @@
  * a fold baseline. A downloaded chart that scored any of those differently would not look
  * broken. It would look like a chart, and it would be lying.
  *
- * So there is no second implementation. This calls `getSituationLedgerData` and
- * `getHandClassProfitData` — the same functions, from the same files, that the React
+ * So there is no second implementation. This calls `getHandUsageData`, `getSituationLedgerData`
+ * and `getHandClassProfitData` — the same functions, from the same files, that the React
  * components call. The exported file and the app cannot disagree, because they are running the
  * same code.
  *
@@ -35,9 +35,17 @@ import { getHandClassProfitData } from '../visualization/handHistory/handClassPr
 import type { SituationFilters } from '../visualization/handHistory/situationFilters'
 import type { Control } from '../visualization/handHistory/situationControls'
 import {
-  FILTER_CONTROLS,
+  PROFIT_FILTER_CONTROLS,
   SCOPE_CONTROLS,
+  SHARED_FILTER_CONTROLS,
+  USAGE_POSITION_CONTROL,
 } from '../visualization/handHistory/situationControls'
+import type { HandUsageFigure } from '../visualization/handHistory/handUsage'
+import {
+  getHandUsageData,
+  shouldStackGrids,
+  stackGrids,
+} from '../visualization/handHistory/handUsage'
 import type { SituationExport } from './situationPayload'
 import { unpackSituation } from './situationPayload'
 import { toLightLayout } from './lightTheme'
@@ -120,12 +128,44 @@ function renderControls<S>(
   return bar
 }
 
+/** One control as a row of buttons. The DOM half of `ButtonBar` in `SituationCharts.tsx`. */
+function renderButtons<S>(
+  control: Control<S>,
+  state: () => S,
+  t: Translate,
+  onChange: (next: S) => void
+): HTMLDivElement {
+  const bar = el('div', 'position-buttons')
+  bar.setAttribute('role', 'group')
+  bar.setAttribute('aria-label', t(control.labelKey))
+
+  const buttons = control.options(t).map(([value, label]) => {
+    const button = el('button')
+    button.type = 'button'
+    button.textContent = label
+    button.addEventListener('click', () => {
+      onChange(control.apply(state(), value))
+      showPressed()
+    })
+    return { value, button }
+  })
+  const showPressed = () => {
+    for (const { value, button } of buttons) {
+      button.setAttribute('aria-pressed', String(value === control.valueOf(state())))
+    }
+  }
+  showPressed()
+
+  bar.append(...buttons.map(({ button }) => button))
+  return bar
+}
+
 /** A figure and its caption. The caption is re-rendered too: its counts depend on the filters. */
 class FigureBlock {
   readonly root = el('section')
   private readonly caption = el('div')
   private readonly container = el('div', 'chart-container')
-  private readonly plot = el('div')
+  readonly plot = el('div')
   private readonly empty = el('div', 'no-data')
   private readonly emptyMessage: () => string
 
@@ -136,7 +176,12 @@ class FigureBlock {
     this.root.append(this.caption, this.empty, this.container)
   }
 
-  render(figure: DeltaFigure): void {
+  /** Put controls between the caption and the figure. */
+  addControls(controls: HTMLElement): void {
+    this.caption.after(controls)
+  }
+
+  render(figure: Pick<DeltaFigure, 'caption' | 'traces' | 'layout'>): void {
     this.caption.replaceChildren(
       ...figure.caption.map(line => {
         const p = el('p', 'chart-caption')
@@ -176,17 +221,71 @@ class FigureBlock {
   }
 }
 
+/** The hand-usage grids, rearranged to fit whenever their width changes. */
+class UsageBlock {
+  readonly root: HTMLElement
+  private readonly block = new FigureBlock(() => '')
+  private figure: HandUsageFigure | null = null
+  private width = 0
+  private stacked = false
+
+  constructor(buttons: HTMLElement) {
+    this.root = this.block.root
+    this.block.addControls(buttons)
+    if (typeof ResizeObserver === 'undefined') return
+    new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width
+      const rearranges = shouldStackGrids(width) || this.stacked
+      if (width === this.width) return
+      this.width = width
+      // Side by side, Plotly's own responsive resizing is enough.
+      if (rearranges) this.draw()
+    }).observe(this.block.plot)
+  }
+
+  render(figure: HandUsageFigure): void {
+    this.figure = figure
+    this.draw()
+  }
+
+  private draw(): void {
+    if (this.figure === null) return
+    const stacked = shouldStackGrids(this.width)
+    if (stacked !== this.stacked) window.Plotly.purge(this.block.plot)
+    this.stacked = stacked
+    this.block.render(
+      stacked ? { ...this.figure, ...stackGrids(this.figure, this.width) } : this.figure
+    )
+  }
+}
+
 export function mount(root: HTMLElement, payload: SituationExport): void {
   const t = makeTranslator(payload.strings)
   const situations: PreflopSituation[] = payload.rows.map(unpackSituation)
 
   let filters: SituationFilters = payload.filters
   let scope: HandClassScope = payload.scope
+  let usagePosition = payload.usagePosition
 
+  const usage = new UsageBlock(
+    renderButtons(
+      USAGE_POSITION_CONTROL,
+      () => usagePosition,
+      t,
+      next => {
+        usagePosition = next
+        redrawUsage()
+      }
+    )
+  )
   const ledger = new FigureBlock(() => t('chart.situation.empty'))
   const handClass = new FigureBlock(() => t('chart.handClass.empty'))
 
-  function redraw(): void {
+  function redrawUsage(): void {
+    usage.render(getHandUsageData(payload.usage, filters, usagePosition, t))
+  }
+
+  function redrawProfit(): void {
     ledger.render(getSituationLedgerData(situations, filters, t, payload.droppedHands))
     handClass.render(getHandClassProfitData(situations, filters, scope, t))
   }
@@ -196,13 +295,24 @@ export function mount(root: HTMLElement, payload: SituationExport): void {
     handClass.render(getHandClassProfitData(situations, filters, scope, t))
   }
 
-  const filterBar = renderControls(
-    FILTER_CONTROLS,
+  const sharedFilterBar = renderControls(
+    SHARED_FILTER_CONTROLS,
     () => filters,
     t,
     next => {
       filters = next
-      redraw()
+      redrawUsage()
+      redrawProfit()
+    }
+  )
+
+  const profitFilterBar = renderControls(
+    PROFIT_FILTER_CONTROLS,
+    () => filters,
+    t,
+    next => {
+      filters = next
+      redrawProfit()
     }
   )
 
@@ -217,6 +327,14 @@ export function mount(root: HTMLElement, payload: SituationExport): void {
     }
   )
 
-  root.append(filterBar, ledger.root, scopeBar, handClass.root)
-  redraw()
+  root.append(
+    sharedFilterBar,
+    usage.root,
+    profitFilterBar,
+    ledger.root,
+    scopeBar,
+    handClass.root
+  )
+  redrawUsage()
+  redrawProfit()
 }

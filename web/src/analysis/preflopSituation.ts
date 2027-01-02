@@ -252,6 +252,8 @@ function offsetOrNull(h: HandHistory, playerId: string): number | null {
 
 export interface Classification {
   situations: PreflopSituation[]
+  /** The first decision of each hand: a subset of `situations`, with each hand in it once. */
+  firstDecisions: PreflopSituation[]
   /**
    * Hands the walk refused to read, and therefore threw away.
    *
@@ -272,12 +274,14 @@ export async function classifyHandHistories(
   handHistories: HandHistory[]
 ): Promise<Classification> {
   const situations: PreflopSituation[] = []
+  const firstDecisions: PreflopSituation[] = []
   let droppedHands = 0
 
   for (let i = 0; i < handHistories.length; i++) {
     const h = handHistories[i]
     const found = classifyHand(h)
     situations.push(...found)
+    if (found.length > 0) firstDecisions.push(found[0])
 
     // A hand with no decisions is normal — a walk, an all-in blind, Hero not seated. A hand
     // the walk *refused* is not, so only the refusal is counted.
@@ -288,5 +292,5 @@ export async function classifyHandHistories(
     }
   }
 
-  return { situations, droppedHands }
+  return { situations, firstDecisions, droppedHands }
 }

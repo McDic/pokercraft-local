@@ -1,34 +1,31 @@
-/**
- * One position's hand-usage grids: side by side, or stacked when the window is narrow.
- *
- * Its own component so that resizing the window redraws this figure and not its neighbours.
- */
+/** One position's hand-usage grids: side by side, or stacked where there is little room. */
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Plot from './plot'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 import type { HandUsageFigure } from '../visualization/handHistory/handUsage'
-import { STACK_BELOW_PX, stackGrids } from '../visualization/handHistory/handUsage'
-import { useWindowWidth } from '../hooks/useWindowWidth'
+import { shouldStackGrids, stackGrids } from '../visualization/handHistory/handUsage'
 
 export function HandUsagePlot({ figure }: { figure: HandUsageFigure }) {
-  const windowWidth = useWindowWidth()
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
 
-  // Measured before paint: the stacked height depends on the width actually available.
-  useLayoutEffect(() => {
-    setWidth(box.current?.clientWidth ?? 0)
-  }, [windowWidth])
+  // The element, not the window: this mounts inside a hidden tab, where it has no width until
+  // the tab is opened.
+  useEffect(() => {
+    if (!box.current || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    observer.observe(box.current)
+    return () => observer.disconnect()
+  }, [])
 
-  const stacked = windowWidth < STACK_BELOW_PX && width > 0
+  const stacked = shouldStackGrids(width)
   const { traces, layout } = stacked ? stackGrids(figure, width) : figure
 
   return (
     <div ref={box}>
       <Plot
-        // Redrawn from scratch when the arrangement changes: updated in place, Plotly keeps
-        // the wrapped legend's old height and draws it over the bottom row.
+        // See `shouldStackGrids` on why this is redrawn from scratch.
         key={stacked ? 'stacked' : 'side-by-side'}
         data={traces}
         layout={{ ...layout, autosize: true }}

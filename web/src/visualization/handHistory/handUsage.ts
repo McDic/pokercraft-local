@@ -22,17 +22,28 @@
  *
  * ## Only the first decision counts
  *
- * `classifyHand` returns every decision in a hand; this takes the first, so each hand lands
- * in its cell exactly once and the cell adds up to 100%. Free checks in the big blind are
+ * The classifier returns every decision in a hand; this takes the first, so each hand lands in
+ * its cell exactly once and the cell adds up to 100%. Free checks in the big blind are
  * left out, because there Hero never had to choose between playing and folding.
+ *
+ * ## Tallies
+ *
+ * The grids need folds, which the exported file otherwise leaves out because they are most of
+ * its bytes. So hands are first counted by everything a grid can be split or filtered by, and
+ * both the app and the exported file draw from those counts.
  */
 
 import type { Data, Layout, Shape } from 'plotly.js'
-import type { HandHistory } from '../../types'
 import type { PreflopSituation } from '../../analysis/preflopSituation'
-import { classifyHand } from '../../analysis/preflopSituation'
 import type { Translate, TranslationKey } from '../../i18n'
-import { yieldToBrowser } from '../../utils'
+import { SCOPE_POSITION_KEYS } from './handClassProfit'
+import type { SituationFilters } from './situationFilters'
+import {
+  STACK_BUCKET_KEYS,
+  TABLE_BUCKET_KEYS,
+  stackBucketOf,
+  tableBucketOf,
+} from './situationFilters'
 
 /** In drawing order, left to right within a cell. */
 export const USAGE_ACTIONS = ['threeBet', 'raise', 'call', 'limp', 'fold'] as const
@@ -62,19 +73,6 @@ const BB = 2
 /** Seats where "Folded to me" would repeat "All" or be empty. See the module note. */
 const SINGLE_GRID_SEATS = new Set<number | null>([UTG, BB])
 
-/** Every position, as an offset from the button; `null` pools them all. */
-const POSITIONS: Array<[offset: number | null, key: TranslationKey]> = [
-  [null, 'position.all'],
-  [UTG, 'position.utg'],
-  [-4, 'position.utg1'],
-  [-3, 'position.mp'],
-  [-2, 'position.mp1'],
-  [-1, 'position.co'],
-  [0, 'position.btn'],
-  [1, 'position.sb'],
-  [BB, 'position.bb'],
-]
-
 const RANKS = 'AKQJT98765432'
 const SIZE = RANKS.length
 
@@ -99,15 +97,14 @@ export interface PositionUsage {
 }
 
 export interface HandUsageFigure {
-  /** Offset from the button, or `null` for every position pooled. */
-  offset: number | null
-  /** The position's translated name. */
-  position: string
   traces: Data[]
   layout: Partial<Layout>
   /** How to read the chart; one paragraph per line. */
   caption: string[]
 }
+
+/** The filters the grids obey. The others only make sense for the profit charts. */
+export type UsageFilters = Pick<SituationFilters, 'stackBucket' | 'tableBucket'>
 
 function emptyGrid(): UsageGrid {
   const zeros = () => ({ threeBet: 0, raise: 0, call: 0, limp: 0, fold: 0 })
@@ -140,32 +137,76 @@ export function usageActionOf(s: PreflopSituation): UsageAction | null {
   return noRaiseYet ? 'raise' : 'threeBet'
 }
 
-export async function collectHandUsage(
-  handHistories: HandHistory[]
-): Promise<Map<number | null, PositionUsage>> {
-  const usage = new Map<number | null, PositionUsage>(
-    POSITIONS.map(([offset]) => [offset, { all: emptyGrid(), foldedTo: emptyGrid() }])
-  )
+const OFFSETS = SCOPE_POSITION_KEYS.flatMap(([offset]) => (offset === null ? [] : [offset]))
+const STACKS = STACK_BUCKET_KEYS.map(([bucket]) => bucket)
+const TABLES = TABLE_BUCKET_KEYS.map(([bucket]) => bucket)
 
-  for (let i = 0; i < handHistories.length; i++) {
-    if ((i + 1) % 1000 === 0) await yieldToBrowser()
+/**
+ * Hands that look the same to the grids, counted: `[code, hands]`.
+ *
+ * The code packs the fields below into one integer, so that the exported file can carry every
+ * fold without growing much.
+ */
+export type UsageTally = [code: number, hands: number]
 
-    const first = classifyHand(handHistories[i]).at(0)
-    if (!first?.cards) continue
-    const action = usageActionOf(first)
-    const index = cellIndex(first.cards)
-    if (action === null || index === null) continue
+/** How many values each packed field can take, in packing order. */
+const RADICES = [OFFSETS.length, SIZE, SIZE, USAGE_ACTIONS.length, STACKS.length, TABLES.length, 2, 2]
 
-    for (const offset of [first.heroOffset, null]) {
-      const position = usage.get(offset)
-      if (!position) continue
-      const grids = first.context === 'unopened' ? [position.all, position.foldedTo] : [position.all]
-      for (const grid of grids) {
-        const cell = grid[index[0]][index[1]]
-        cell.total++
-        cell.counts[action]++
-        if (first.allIn) cell.allIn[action]++
-      }
+function encode(fields: number[]): number {
+  return fields.reduce((code, field, i) => code * RADICES[i] + field, 0)
+}
+
+function decode(code: number): number[] {
+  const fields: number[] = []
+  for (let i = RADICES.length - 1; i >= 0; i--) {
+    fields[i] = code % RADICES[i]
+    code = Math.floor(code / RADICES[i])
+  }
+  return fields
+}
+
+/** Count each hand's first decision. See `Classification.firstDecisions`. */
+export function tallyHandUsage(firstDecisions: PreflopSituation[]): UsageTally[] {
+  const tallies = new Map<number, number>()
+  for (const s of firstDecisions) {
+    const action = usageActionOf(s)
+    const index = s.cards && cellIndex(s.cards)
+    const offset = OFFSETS.indexOf(s.heroOffset)
+    if (action === null || index === null || offset < 0) continue
+
+    const code = encode([
+      offset,
+      ...index,
+      USAGE_ACTIONS.indexOf(action),
+      STACKS.indexOf(stackBucketOf(s.heroStackBB)),
+      TABLES.indexOf(tableBucketOf(s.tableSize)),
+      s.context === 'unopened' ? 1 : 0,
+      s.allIn ? 1 : 0,
+    ])
+    tallies.set(code, (tallies.get(code) ?? 0) + 1)
+  }
+  return [...tallies]
+}
+
+/** One position's two grids; a `null` offset pools every position. */
+export function buildPositionUsage(
+  tallies: UsageTally[],
+  filters: UsageFilters,
+  heroOffset: number | null
+): PositionUsage {
+  const usage: PositionUsage = { all: emptyGrid(), foldedTo: emptyGrid() }
+
+  for (const [code, hands] of tallies) {
+    const [offset, row, col, action, stack, table, unopened, allIn] = decode(code)
+    if (heroOffset !== null && OFFSETS[offset] !== heroOffset) continue
+    if (filters.stackBucket !== 'any' && STACKS[stack] !== filters.stackBucket) continue
+    if (filters.tableBucket !== 'any' && TABLES[table] !== filters.tableBucket) continue
+
+    for (const grid of unopened ? [usage.all, usage.foldedTo] : [usage.all]) {
+      const cell = grid[row][col]
+      cell.total += hands
+      cell.counts[USAGE_ACTIONS[action]] += hands
+      if (allIn) cell.allIn[USAGE_ACTIONS[action]] += hands
     }
   }
 
@@ -317,12 +358,16 @@ function gridLines(axis: string): Partial<Shape>[] {
   })
 }
 
-function buildFigure(
+export function getHandUsageData(
+  tallies: UsageTally[],
+  filters: UsageFilters,
   offset: number | null,
-  position: string,
-  usage: PositionUsage,
   t: Translate
 ): HandUsageFigure {
+  const usage = buildPositionUsage(tallies, filters, offset)
+  const position = t(
+    SCOPE_POSITION_KEYS.find(([o]) => o === offset)?.[1] ?? 'position.all'
+  )
   const title = (name: string, grid: UsageGrid) => {
     const { hands, vpip, range } = summarizeGrid(grid)
     return t('chart.handUsage.gridTitle', {
@@ -407,8 +452,6 @@ function buildFigure(
   }
 
   return {
-    offset,
-    position,
     traces,
     layout: {
       title: { text: t('chart.handUsage.title', { position }) },
@@ -438,8 +481,18 @@ function buildFigure(
   }
 }
 
-/** Below this window width, two grids side by side are too small for their labels. */
-export const STACK_BELOW_PX = 900
+/** Below this plot width, two grids side by side are too small for their labels. */
+const STACK_BELOW_PX = 830
+
+/**
+ * Whether a plot this wide needs `stackGrids`. Zero means it is not on screen yet.
+ *
+ * A change of answer calls for drawing from scratch: updated in place, Plotly keeps the
+ * wrapped legend's old height and draws it over the bottom row.
+ */
+export function shouldStackGrids(width: number): boolean {
+  return width > 0 && width < STACK_BELOW_PX
+}
 
 /**
  * The same figure with its grids one above the other, for a plot `width` pixels wide.
@@ -480,13 +533,4 @@ export function stackGrids(
       }),
     },
   }
-}
-
-/** One figure per position, pooled first — the order the position buttons are shown in. */
-export async function getHandUsageData(
-  handHistories: HandHistory[],
-  t: Translate
-): Promise<HandUsageFigure[]> {
-  const usage = await collectHandUsage(handHistories)
-  return POSITIONS.map(([offset, key]) => buildFigure(offset, t(key), usage.get(offset)!, t))
 }

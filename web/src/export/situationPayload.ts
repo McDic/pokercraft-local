@@ -22,8 +22,8 @@
  * of them can ever become a row: Δ is *defined* as profit relative to folding, so a fold
  * scores exactly 0 and `buildLedgerRows` skips it (`familyIndex < 0`), as does
  * `buildHandClassRows` (no family matches). Dropping them is most of the size win and costs
- * nothing that either chart can show. Anything added later that *does* need folds must extend
- * this format rather than assume they are here.
+ * nothing that either chart can show. The hand-usage grids do need folds,
+ * and get them as counts: see `usage` below, and `UsageTally`.
  *
  * ## Nothing is rounded
  *
@@ -43,6 +43,7 @@ import type {
   PreflopSituation,
 } from '../analysis/preflopSituation'
 import type { HandClassScope } from '../visualization/handHistory/handClassProfit'
+import type { UsageTally } from '../visualization/handHistory/handUsage'
 import type { SituationFilters } from '../visualization/handHistory/situationFilters'
 
 /**
@@ -70,6 +71,10 @@ export type PackedSituation = [
 export interface SituationExport {
   /** Every non-fold decision. See the module note on why folds are absent. */
   rows: PackedSituation[]
+  /** What the hand-usage grids are drawn from: every hand's first decision, folds included. */
+  usage: UsageTally[]
+  /** The position whose grids the file opens on; `null` is all of them. */
+  usagePosition: number | null
   /** The filter and scope state the file opens in — whatever was on screen at export. */
   filters: SituationFilters
   scope: HandClassScope

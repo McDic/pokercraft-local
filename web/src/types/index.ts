@@ -294,37 +294,6 @@ export function getHandHistoryOffsetFromButton(h: HandHistory, playerId: string)
   throw new Error(`Could not calculate offset for player ${playerId}`)
 }
 
-/**
- * Check if a player folded preflop without any betting action.
- * Returns:
- * - true: Player folded passively (no raises/calls before folding)
- * - false: Player took an aggressive action before folding
- * - null: Player checked at BB or won without acting
- */
-export function getHandHistoryPreflopPassiveFolded(h: HandHistory, playerId: string): boolean | null {
-  for (const action of h.actionsPreflop) {
-    if (action.action === 'ante' || action.action === 'blind') {
-      if (action.playerId === playerId && action.isAllIn) {
-        return true
-      }
-    } else if (action.playerId === playerId) {
-      switch (action.action) {
-        case 'fold':
-          return true
-        case 'check':
-          return null
-        default:
-          return false
-      }
-    }
-  }
-  // If we're at BB and no action found, everyone folded to us
-  if (h.bbSeat === getHandHistorySeatNumber(h, playerId)) {
-    return null
-  }
-  return null
-}
-
 const HAND_STAGE_ORDER: Record<HandStage, number> = { preflop: 0, flop: 1, turn: 2, river: 3 }
 
 /**

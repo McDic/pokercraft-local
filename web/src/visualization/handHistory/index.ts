@@ -4,4 +4,3 @@
  */
 
 export { getChipHistoriesData, type ChipHistoriesData } from './chipHistories'
-export { getHandUsageData, type HandUsageFigure } from './handUsage'

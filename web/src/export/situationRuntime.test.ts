@@ -20,6 +20,7 @@ import en from '../i18n/locales/en.json'
 import type { PreflopSituation } from '../analysis/preflopSituation'
 import { getSituationLedgerData } from '../visualization/handHistory/situationLedger'
 import { getHandClassProfitData, DEFAULT_SCOPE } from '../visualization/handHistory/handClassProfit'
+import { getHandUsageData, tallyHandUsage } from '../visualization/handHistory/handUsage'
 import { DEFAULT_FILTERS } from '../visualization/handHistory/situationFilters'
 import { exportableSituations } from './situationPayload'
 import { makeTranslator, mount } from './situationRuntime'
@@ -117,6 +118,8 @@ function corpus(): PreflopSituation[] {
 function payload(situations: PreflopSituation[]): SituationExport {
   return {
     rows: exportableSituations(situations),
+    usage: tallyHandUsage(situations),
+    usagePosition: null,
     filters: DEFAULT_FILTERS,
     scope: DEFAULT_SCOPE,
     strings,
@@ -180,19 +183,22 @@ describe('mount', () => {
 
     const ledger = getSituationLedgerData(situations, DEFAULT_FILTERS, t, 0)
     const handClass = getHandClassProfitData(situations, DEFAULT_FILTERS, DEFAULT_SCOPE, t)
+    const usage = getHandUsageData(tallyHandUsage(situations), DEFAULT_FILTERS, null, t)
 
-    expect(drawn).toHaveLength(2)
+    expect(drawn).toHaveLength(3)
 
     // The bars, the intervals, the colours...
-    expect(drawn[0].traces).toEqual(ledger.traces)
-    expect(drawn[1].traces).toEqual(handClass.traces)
+    expect(drawn[0].traces).toEqual(usage.traces)
+    expect(drawn[1].traces).toEqual(ledger.traces)
+    expect(drawn[2].traces).toEqual(handClass.traces)
 
     // ...and the prose, which is where the counts are. `corpus()` deliberately includes folds,
     // which the payload drops — so if dropping them changed any tally, it would surface right
     // here, in a caption that no longer matches the app's.
-    expect(drawn[0].caption).toEqual(ledger.caption)
-    expect(drawn[1].caption).toEqual(handClass.caption)
-    expect(drawn[0].caption.length).toBeGreaterThan(0) // or the two lines above compare nothing
+    expect(drawn[0].caption).toEqual(usage.caption)
+    expect(drawn[1].caption).toEqual(ledger.caption)
+    expect(drawn[2].caption).toEqual(handClass.caption)
+    expect(drawn[1].caption.length).toBeGreaterThan(0) // or the two lines above compare nothing
   })
 
   it('renders one control per descriptor, and starts on the exported state', () => {
@@ -202,7 +208,7 @@ describe('mount', () => {
     // Four filters, then the class chart's two scope controls.
     expect(selects(root)).toHaveLength(6)
     // The file opens showing the chart that was exported, not a default one.
-    expect(selects(root)[1].value).toBe('short')
+    expect(selects(root)[0].value).toBe('short')
   })
 
   it('re-aggregates when a filter changes', () => {
@@ -213,16 +219,54 @@ describe('mount', () => {
     mount(root, payload(situations))
     drawn = []
 
-    pick(selects(root)[2], 'headsUp') // "Players dealt in"
+    pick(selects(root)[1], 'headsUp') // "Players dealt in"
 
-    // Both charts are filtered, so both are redrawn — and with the *narrowed* data, not the
+    // Every chart is filtered by it, so all three are redrawn — and with the *narrowed* data, not the
     // data they were mounted with.
     const narrowed = { ...DEFAULT_FILTERS, tableBucket: 'headsUp' as const }
-    expect(drawn).toHaveLength(2)
-    expect(drawn[0].traces).toEqual(getSituationLedgerData(situations, narrowed, t, 0).traces)
+    expect(drawn).toHaveLength(3)
+    const tallies = tallyHandUsage(situations)
+    expect(drawn[0].traces).toEqual(getHandUsageData(tallies, narrowed, null, t).traces)
     expect(drawn[0].traces).not.toEqual(
+      getHandUsageData(tallies, DEFAULT_FILTERS, null, t).traces
+    )
+    expect(drawn[1].traces).toEqual(getSituationLedgerData(situations, narrowed, t, 0).traces)
+    expect(drawn[1].traces).not.toEqual(
       getSituationLedgerData(situations, DEFAULT_FILTERS, t, 0).traces
     )
+  })
+
+  it('switches position with the buttons, redrawing only the usage grids', () => {
+    const situations = corpus()
+    const root = document.createElement('div')
+    mount(root, { ...payload(situations), usagePosition: 1 })
+
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('.position-buttons button')]
+    const pressed = () =>
+      buttons.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent)
+    expect(pressed()).toEqual(['SB']) // opens on the position that was exported
+
+    drawn = []
+    buttons.find(b => b.textContent === 'BTN')!.click()
+
+    expect(pressed()).toEqual(['BTN'])
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0].traces).toEqual(
+      getHandUsageData(tallyHandUsage(situations), DEFAULT_FILTERS, 0, makeTranslator(strings))
+        .traces
+    )
+  })
+
+  it('leaves the usage grids alone when a profit-only filter changes', () => {
+    const root = document.createElement('div')
+    mount(root, payload(corpus()))
+    const usageEl = drawn[0].el
+    drawn = []
+
+    pick(selects(root)[2], 'lp') // "Opponent's raise from"
+
+    expect(drawn).toHaveLength(2)
+    expect(drawn.map(d => d.el)).not.toContain(usageEl)
   })
 
   it('leaves the ledger alone when only the scope changes', () => {
@@ -231,7 +275,7 @@ describe('mount', () => {
     // the export has to be too, and nothing but a test says so.
     const root = document.createElement('div')
     mount(root, payload(corpus()))
-    const ledgerEl = drawn[0].el
+    const ledgerEl = drawn[1].el
     drawn = []
 
     pick(selects(root)[4], '6') // "Break down which action"
@@ -247,7 +291,8 @@ describe('mount', () => {
     const root = document.createElement('div')
     mount(root, { ...payload(corpus()), filters: { ...DEFAULT_FILTERS, minSample: 100000 } })
 
-    expect(drawn).toHaveLength(0)
+    // The usage grids have no minimum sample, so they are the only thing drawn.
+    expect(drawn).toHaveLength(1)
     expect(root.textContent).toContain(strings['chart.situation.empty'])
     expect(root.textContent).toContain(strings['chart.handClass.caption.reading'])
   })

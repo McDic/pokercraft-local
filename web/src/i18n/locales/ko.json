@@ -59,7 +59,6 @@
   "progress.chart.rrByRank": "순위별 RR 차트를 생성하는 중...",
   "progress.chart.bankroll": "뱅크롤 분석 차트를 생성하는 중...",
   "progress.chart.chipHistories": "칩 히스토리 차트를 생성하는 중...",
-  "progress.chart.handUsage": "핸드 사용 차트를 생성하는 중...",
   "progress.chart.equityCache": "에퀴티 캐시를 확인하는 중...",
   "progress.chart.allInEquity": "올인 에퀴티 차트를 생성하는 중...",
   "progress.chart.equity": "에퀴티 계산 중: 올인 {{current}}/{{total}}...",
@@ -188,7 +187,6 @@
   "chart.chipHistories.trace.tournament": "{{name}} ({{date}} / {{trial}}번째 시도)",
   "chart.chipHistories.trace.unknownTournament": "알 수 없는 토너먼트 ({{trial}}번째 시도)",
 
-  "chart.handUsage.name": "핸드 사용 통계: {{position}}",
   "chart.handUsage.title": "핸드 사용 통계: {{position}}",
   "chart.handUsage.positions": "포지션",
   "chart.handUsage.caption.cells": "각 칸은 스타팅 핸드이며(대각선은 포켓페어, 위쪽은 수딧, 아래쪽은 옵숫), 그 핸드로 각 액션을 얼마나 자주 했는지에 따라 색이 나뉩니다. 솔버의 권장 빈도가 아니라 본인의 실제 빈도입니다.",
