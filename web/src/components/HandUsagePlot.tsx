@@ -1,12 +1,13 @@
 /** One position's hand-usage grids: side by side, or stacked where there is little room. */
 
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import Plot from './plot'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 import type { HandUsageFigure } from '../visualization/handHistory/handUsage'
 import { shouldStackGrids, stackGrids } from '../visualization/handHistory/handUsage'
 
-export function HandUsagePlot({ figure }: { figure: HandUsageFigure }) {
+/** Memoized for the same reason as `Figure` in SituationCharts. */
+export const HandUsagePlot = memo(function HandUsagePlot({ figure }: { figure: HandUsageFigure }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
 
@@ -39,4 +40,4 @@ export function HandUsagePlot({ figure }: { figure: HandUsageFigure }) {
       />
     </div>
   )
-}
+})

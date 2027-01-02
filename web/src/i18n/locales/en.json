@@ -62,6 +62,7 @@
   "progress.chart.equityCache": "Checking equity cache...",
   "progress.chart.allInEquity": "Generating all-in equity...",
   "progress.chart.equity": "Calculating equity: {{current}}/{{total}} all-ins...",
+  "progress.chart.situations": "Classifying hands: {{current}}/{{total}}...",
   "progress.chart.complete": "Complete",
 
   "charts.noTournamentData": "No tournament data loaded",
@@ -288,6 +289,7 @@
   "deepDive.lateReg.heatmap.caption.reading": "Each row is one entry-depth band and sums to 100% across its cells: given an entry at that depth, how its return distributed. The rows are the same depth bands as the figure above.",
   "deepDive.lateReg.heatmap.caption.scale": "Both axes use log-2 bins (15 vs. 25 BB is a bigger difference than 60 vs. 100 BB), and colour uses a square-root scale so the bust column doesn't wash out every other cell — hover a cell for its exact share and count.",
 
+  "chart.situation.failed": "These charts could not be generated. See the browser console for details.",
   "chart.situation.ledger.title": "Preflop Decision Profit by Position (Δbb vs. Folding)",
   "chart.situation.ledger.caption.row": "Each row is one action of yours from one of your positions, over n decisions — \"3-bet vs. open · CO\" means you 3-bet from the cutoff. The position is always yours, never your opponent's; for theirs, use the \"Opponent's raise from\" filter above.",
   "chart.situation.ledger.caption.reading": "Zero is folding — right of the line, the decision beat folding. Grey = the 95% interval includes zero, so that row cannot be told apart from folding.",
