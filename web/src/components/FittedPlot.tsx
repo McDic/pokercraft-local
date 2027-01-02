@@ -1,13 +1,17 @@
-/** One position's hand-usage grids: side by side, or stacked where there is little room. */
+/** A chart that is rearranged, not just stretched, to fit its width. See visualization/fitting.ts. */
 
-import { memo, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Plot from './plot'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
-import type { HandUsageFigure } from '../visualization/handHistory/handUsage'
-import { shouldStackGrids, stackGrids } from '../visualization/handHistory/handUsage'
+import { keepLabelsOnTap, type Figure, type Fitting } from '../visualization/fitting'
 
-/** Memoized for the same reason as `Figure` in SituationCharts. */
-export const HandUsagePlot = memo(function HandUsagePlot({ figure }: { figure: HandUsageFigure }) {
+export function FittedPlot<F extends Figure>({
+  figure,
+  fitting,
+}: {
+  figure: F
+  fitting: Fitting<F>
+}) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
 
@@ -24,14 +28,15 @@ export const HandUsagePlot = memo(function HandUsagePlot({ figure }: { figure: H
     return () => observer.disconnect()
   }, [])
 
-  const stacked = shouldStackGrids(width)
-  const { traces, layout } = stacked ? stackGrids(figure, width) : figure
+  useEffect(() => keepLabelsOnTap(box.current!), [])
+
+  const { traces, layout } = useMemo(() => fitting.fit(figure, width), [fitting, figure, width])
 
   return (
     <div ref={box}>
       <Plot
-        // See `shouldStackGrids` on why this is redrawn from scratch.
-        key={stacked ? 'stacked' : 'side-by-side'}
+        // See `Fitting.isNarrow` on why this is redrawn from scratch.
+        key={fitting.isNarrow(width) ? 'narrow' : 'wide'}
         data={traces}
         layout={{ ...layout, autosize: true }}
         useResizeHandler
@@ -40,4 +45,4 @@ export const HandUsagePlot = memo(function HandUsagePlot({ figure }: { figure: H
       />
     </div>
   )
-})
+}

@@ -28,7 +28,8 @@
 
 import type { Translate } from '../i18n'
 import type { PreflopSituation } from '../analysis/preflopSituation'
-import type { DeltaFigure } from '../visualization/handHistory/deltaFigure'
+import type { Figure, Fitting } from '../visualization/fitting'
+import { DELTA_FITTING, USAGE_FITTING, keepLabelsOnTap } from '../visualization/fitting'
 import { getSituationLedgerData } from '../visualization/handHistory/situationLedger'
 import type { HandClassScope } from '../visualization/handHistory/handClassProfit'
 import { getHandClassProfitData } from '../visualization/handHistory/handClassProfit'
@@ -39,12 +40,7 @@ import {
   SCOPE_CONTROLS,
   USAGE_POSITION_CONTROL,
 } from '../visualization/handHistory/situationControls'
-import type { HandUsageFigure } from '../visualization/handHistory/handUsage'
-import {
-  getHandUsageData,
-  shouldStackGrids,
-  stackGrids,
-} from '../visualization/handHistory/handUsage'
+import { getHandUsageData } from '../visualization/handHistory/handUsage'
 import type { SituationExport } from './situationPayload'
 import { unpackSituation } from './situationPayload'
 import { toLightLayout } from './lightTheme'
@@ -128,7 +124,7 @@ function renderControls<S>(
 }
 
 /** A bar of controls and everything it affects. The DOM half of `ControlThread`. */
-function renderThread(bar: HTMLElement, affected: HTMLElement[]): HTMLDivElement {
+function renderThread(label: string, bar: HTMLElement, affected: HTMLElement[]): HTMLDivElement {
   const children = el('div', 'control-children')
   children.append(
     ...affected.map(node => {
@@ -138,6 +134,8 @@ function renderThread(bar: HTMLElement, affected: HTMLElement[]): HTMLDivElement
     })
   )
   const thread = el('div', 'control-thread')
+  thread.setAttribute('role', 'group')
+  thread.setAttribute('aria-label', label)
   thread.append(bar, children)
   return thread
 }
@@ -174,20 +172,41 @@ function renderButtons<S>(
   return bar
 }
 
-/** A figure and its caption. The caption is re-rendered too: its counts depend on the filters. */
-class FigureBlock {
+/**
+ * A figure and its caption. The caption is re-rendered too: its counts depend on the filters.
+ *
+ * The figure is rearranged to fit whenever its width changes, as `FittedPlot` does in the app.
+ */
+class FigureBlock<F extends Figure & { caption: string[] }> {
   readonly root = el('section')
   private readonly caption = el('div')
   private readonly container = el('div', 'chart-container')
-  readonly plot = el('div')
+  private readonly plot = el('div')
   private readonly empty = el('div', 'no-data')
+  private readonly fitting: Fitting<F>
   private readonly emptyMessage: () => string
+  private figure: F | null = null
+  private width = 0
+  /** What is on screen now, to tell whether a new width changes anything. */
+  private drawn: { fitted: F; narrow: boolean } | null = null
 
-  constructor(emptyMessage: () => string) {
+  constructor(fitting: Fitting<F>, emptyMessage: () => string) {
+    this.fitting = fitting
     this.emptyMessage = emptyMessage
     this.plot.style.width = '100%'
     this.container.append(this.plot)
+    keepLabelsOnTap(this.container)
     this.root.append(this.caption, this.empty, this.container)
+
+    if (typeof ResizeObserver === 'undefined') return
+    new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width
+      // Zero means hidden, which is what a failed draw does to its own container. Redrawing
+      // for that could fail, hide and redraw forever.
+      if (width === 0 || width === this.width) return
+      this.width = width
+      this.draw()
+    }).observe(this.plot)
   }
 
   /** Put controls between the caption and the figure. */
@@ -195,7 +214,8 @@ class FigureBlock {
     this.caption.after(controls)
   }
 
-  render(figure: Pick<DeltaFigure, 'caption' | 'traces' | 'layout'>): void {
+  render(figure: F): void {
+    this.figure = figure
     this.caption.replaceChildren(
       ...figure.caption.map(line => {
         const p = el('p', 'chart-caption')
@@ -214,8 +234,20 @@ class FigureBlock {
 
     if (!hasRows) {
       window.Plotly.purge(this.plot)
+      this.drawn = null
       return
     }
+    this.draw()
+  }
+
+  private draw(): void {
+    if (this.figure === null || this.figure.traces.length === 0) return
+    const fitted = this.fitting.fit(this.figure, this.width)
+    // Where the arrangement stays the same, Plotly's own responsive resizing is enough.
+    if (fitted === this.drawn?.fitted) return
+    const narrow = this.fitting.isNarrow(this.width)
+    if (this.drawn && narrow !== this.drawn.narrow) window.Plotly.purge(this.plot)
+    this.drawn = { fitted, narrow }
 
     // A chart that fails must say so. Swallowing this would leave a blank white box and no
     // explanation — and the export would be the one surface in the app that hides a broken
@@ -224,54 +256,14 @@ class FigureBlock {
     // person who is about to file a bug, not prose for a reader.
     window.Plotly.react(
       this.plot,
-      figure.traces,
-      toLightLayout(figure.layout),
+      fitted.traces,
+      toLightLayout(fitted.layout),
       PLOT_CONFIG
     ).catch((error: unknown) => {
       this.container.style.display = 'none'
       this.empty.style.display = ''
       this.empty.textContent = `Failed to draw this chart: ${String(error)}`
     })
-  }
-}
-
-/** The hand-usage grids, rearranged to fit whenever their width changes. */
-class UsageBlock {
-  readonly root: HTMLElement
-  private readonly block = new FigureBlock(() => '')
-  private figure: HandUsageFigure | null = null
-  private width = 0
-  private stacked = false
-
-  constructor(buttons: HTMLElement) {
-    this.root = this.block.root
-    this.block.addControls(buttons)
-    if (typeof ResizeObserver === 'undefined') return
-    new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width
-      // Zero means hidden, which is what a failed draw does to its own container. Redrawing
-      // for that could fail, hide and redraw forever.
-      if (width === 0 || width === this.width) return
-      const rearranges = shouldStackGrids(width) || this.stacked
-      this.width = width
-      // Side by side, Plotly's own responsive resizing is enough.
-      if (rearranges) this.draw()
-    }).observe(this.block.plot)
-  }
-
-  render(figure: HandUsageFigure): void {
-    this.figure = figure
-    this.draw()
-  }
-
-  private draw(): void {
-    if (this.figure === null) return
-    const stacked = shouldStackGrids(this.width)
-    if (stacked !== this.stacked) window.Plotly.purge(this.block.plot)
-    this.stacked = stacked
-    this.block.render(
-      stacked ? { ...this.figure, ...stackGrids(this.figure, this.width) } : this.figure
-    )
   }
 }
 
@@ -283,7 +275,8 @@ export function mount(root: HTMLElement, payload: SituationExport): void {
   let scope: HandClassScope = payload.scope
   let usagePosition = payload.usagePosition
 
-  const usage = new UsageBlock(
+  const usage = new FigureBlock(USAGE_FITTING, () => '')
+  usage.addControls(
     renderButtons(
       USAGE_POSITION_CONTROL,
       () => usagePosition,
@@ -294,8 +287,8 @@ export function mount(root: HTMLElement, payload: SituationExport): void {
       }
     )
   )
-  const ledger = new FigureBlock(() => t('chart.situation.empty'))
-  const handClass = new FigureBlock(() => t('chart.handClass.empty'))
+  const ledger = new FigureBlock(DELTA_FITTING, () => t('chart.situation.empty'))
+  const handClass = new FigureBlock(DELTA_FITTING, () => t('chart.handClass.empty'))
 
   function redrawUsage(): void {
     usage.render(getHandUsageData(payload.usage, usagePosition, t))
@@ -334,7 +327,10 @@ export function mount(root: HTMLElement, payload: SituationExport): void {
 
   root.append(
     usage.root,
-    renderThread(filterBar, [ledger.root, renderThread(scopeBar, [handClass.root])])
+    renderThread(t('chart.situation.group'), filterBar, [
+      ledger.root,
+      renderThread(t('chart.handClass.group'), scopeBar, [handClass.root]),
+    ])
   )
   redrawUsage()
   redrawProfit()

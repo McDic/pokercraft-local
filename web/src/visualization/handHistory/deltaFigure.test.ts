@@ -15,7 +15,9 @@
 import { describe, it, expect } from 'vitest'
 import en from '../../i18n/locales/en.json'
 import { LANGUAGES } from '../../i18n'
-import { displayWidth, hoverLabel, summarize } from './deltaFigure'
+import { displayWidth } from '../textFit'
+import { buildDeltaFigure, fitDeltaFigure, hoverLabel, summarize } from './deltaFigure'
+import { identityT } from '../../test/i18n'
 import { FAMILIES } from './situationLedger'
 
 const strings = en as Record<string, string>
@@ -187,5 +189,40 @@ describe('summarize', () => {
 
   it('defines no interval for a single observation', () => {
     expect(summarize([5])).toEqual({ n: 1, mean: 5, ci95: 0, total: 5 })
+  })
+})
+
+describe('fitDeltaFigure', () => {
+  const rows = ['Open raise · BTN (n=40)', 'Call vs. 4-bet · MP+1 (n=31)'].map(label => ({
+    label,
+    ...summarize([1, 2, 4]),
+  }))
+  const figure = buildDeltaFigure(
+    rows,
+    { title: 'A title too long for the width of a phone screen', caption: [], leftMargin: 300 },
+    identityT
+  )
+
+  it('changes nothing where there is room, or before the width is known', () => {
+    for (const width of [0, 700, 1300]) expect(fitDeltaFigure(figure, width)).toBe(figure)
+  })
+
+  it('moves every label above its own row when narrow, and gives the panels the width', () => {
+    const { layout } = fitDeltaFigure(figure, 340)
+    expect(layout.yaxis!.showticklabels).toBe(false)
+    expect(layout.annotations!.map(({ text, y }) => [text, y])).toEqual(
+      rows.map((row, i) => [row.label, i])
+    )
+    expect(layout.margin!.l).toBeLessThan(20)
+    expect(layout.title!.text).toContain('<br>')
+  })
+
+  it('leaves dragging to the page when narrow, which a finger has to scroll', () => {
+    expect(fitDeltaFigure(figure, 340).layout.dragmode).toBe(false)
+  })
+
+  it('keeps the numbers', () => {
+    const points = (traces: object[]) => traces.map(trace => (trace as { x: number[] }).x)
+    expect(points(fitDeltaFigure(figure, 340).traces)).toEqual(points(figure.traces))
   })
 })

@@ -33,9 +33,10 @@
  * both the app and the exported file draw from those counts.
  */
 
-import type { Data, Layout, Shape } from 'plotly.js'
+import type { Data, Layout, LayoutAxis, Shape } from 'plotly.js'
 import type { PreflopSituation } from '../../analysis/preflopSituation'
 import type { Translate, TranslationKey } from '../../i18n'
+import { legendHeight, textWidth } from '../textFit'
 import { SCOPE_POSITION_KEYS } from './handClassProfit'
 
 /** In drawing order, left to right within a cell. */
@@ -440,6 +441,8 @@ export function getHandUsageData(
       height: 720,
       margin: { l: 20, r: 20, t: 90, b: 50 },
       barmode: 'overlay',
+      // There is nothing to zoom, and on a phone a finger on the grid has to scroll the page.
+      dragmode: false,
       legend: {
         orientation: 'h',
         x: 0.5,
@@ -466,34 +469,53 @@ export function getHandUsageData(
 /** Below this plot width, two grids side by side are too small for their labels. */
 const STACK_BELOW_PX = 830
 
-/**
- * Whether a plot this wide needs `stackGrids`. Zero means it is not on screen yet.
- *
- * A change of answer calls for drawing from scratch: updated in place, Plotly keeps the
- * wrapped legend's old height and draws it over the bottom row.
- */
+/** Whether a plot this wide has its grids one above the other. Zero means not on screen. */
 export function shouldStackGrids(width: number): boolean {
   return width > 0 && width < STACK_BELOW_PX
 }
 
 /**
- * The same figure with its grids one above the other, for a plot `width` pixels wide.
+ * The figure as it should be drawn in a plot `width` pixels wide.
  *
- * The height has to follow the width, because the cells are square.
+ * The cells are square, so the height has to follow the width, or the grids would leave a blank
+ * area below them.
  */
-export function stackGrids(
-  { traces, layout }: HandUsageFigure,
-  width: number
-): { traces: Data[]; layout: Partial<Layout> } {
-  const margin = { l: 8, r: 8, t: 80, b: 100 }
+export function fitHandUsage(figure: HandUsageFigure, width: number): HandUsageFigure {
+  if (width === 0) return figure
+  return shouldStackGrids(width) ? stackGrids(figure, width) : shrinkToGrids(figure, width)
+}
+
+/** Side by side, and no taller than the grids are. */
+function shrinkToGrids(figure: HandUsageFigure, width: number): HandUsageFigure {
+  const { layout } = figure
+  const { l = 0, r = 0, t = 0, b = 0 } = layout.margin ?? {}
+  const domain = (layout.xaxis2 ?? layout.xaxis)!.domain!
+  const side = (domain[1] - domain[0]) * (width - l - r)
+  const height = Math.min(layout.height!, Math.round(side + t + b))
+  return height === layout.height ? figure : { ...figure, layout: { ...layout, height } }
+}
+
+/** A grid's axis, its title shrunk where it would be wider than the plot. */
+function fitGridTitle(axis: Partial<LayoutAxis>, width: number): Partial<LayoutAxis> {
+  const size = axis.title!.font!.size!
+  const shrink = Math.min(1, width / textWidth(axis.title!.text!, size))
+  return { ...axis, title: { ...axis.title, font: { size: size * shrink } } }
+}
+
+/** One above the other. */
+function stackGrids(figure: HandUsageFigure, width: number): HandUsageFigure {
+  const { traces, layout } = figure
+  const sides = 8
+  const side = width - 2 * sides
+  const margin = { l: sides, r: sides, t: 80, b: 20 + legendHeight(traces, side) }
   const gap = 50 // room for the second grid's title
-  const side = width - margin.l - margin.r
   const source = layout as Record<string, object | undefined>
   const isPair = source.xaxis2 !== undefined
   const plotHeight = isPair ? 2 * side + gap : side
   const fontSize = Math.max(8, Math.min(12, Math.floor((side / SIZE) * 0.4)))
 
   return {
+    ...figure,
     traces: traces.map(trace =>
       (trace as { mode?: string }).mode === 'text'
         ? ({
@@ -507,10 +529,10 @@ export function stackGrids(
       margin,
       height: plotHeight + margin.t + margin.b,
       legend: { ...layout.legend, y: -10 / plotHeight },
-      xaxis: { ...source.xaxis, domain: [0, 1] },
+      xaxis: { ...fitGridTitle(layout.xaxis!, side), domain: [0, 1] },
       yaxis: { ...source.yaxis, domain: [1 - side / plotHeight, 1] },
       ...(isPair && {
-        xaxis2: { ...source.xaxis2, domain: [0, 1] },
+        xaxis2: { ...fitGridTitle(layout.xaxis2!, side), domain: [0, 1] },
         yaxis2: { ...source.yaxis2, domain: [0, side / plotHeight] },
       }),
     },

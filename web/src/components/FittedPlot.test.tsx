@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { HandUsagePlot } from './HandUsagePlot'
+import { FittedPlot } from './FittedPlot'
+import { USAGE_FITTING } from '../visualization/fitting'
 import { getHandUsageData } from '../visualization/handHistory/handUsage'
 import { identityT } from '../test/i18n'
 
@@ -45,7 +46,7 @@ afterEach(() => {
 
 it('stacks when narrow, and is not rebuilt by its tab being hidden and shown', () => {
   const figure = getHandUsageData([], null, identityT)
-  act(() => root.render(<HandUsagePlot figure={figure} />))
+  act(() => root.render(<FittedPlot figure={figure} fitting={USAGE_FITTING} />))
   expect(plot.height).toBe(figure.layout.height)
 
   resize(340)

@@ -33,10 +33,9 @@ import {
   type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import Plot from './plot'
 import { ChartCaption } from './ChartCaption'
-import { HandUsagePlot } from './HandUsagePlot'
-import { PLOT_CONFIG } from '../visualization/plotConfig'
+import { FittedPlot } from './FittedPlot'
+import { DELTA_FITTING, USAGE_FITTING } from '../visualization/fitting'
 import type { HandHistory } from '../types'
 import type { Classification } from '../analysis/preflopSituation'
 import { classifyHandHistories } from '../analysis/preflopSituation'
@@ -48,6 +47,7 @@ import {
   SCOPE_CONTROLS,
   USAGE_POSITION_CONTROL,
 } from '../visualization/handHistory/situationControls'
+import type { HandUsageFigure } from '../visualization/handHistory/handUsage'
 import { getHandUsageData, tallyHandUsage } from '../visualization/handHistory/handUsage'
 import type { DeltaFigure } from '../visualization/handHistory/deltaFigure'
 import { getSituationLedgerData } from '../visualization/handHistory/situationLedger'
@@ -119,9 +119,18 @@ function ControlBar<S>({
  * The DOM half is `renderThread` in `export/situationRuntime.ts`; the look of both is in
  * controlThread.css.
  */
-function ControlThread({ bar, children }: { bar: ReactNode; children: ReactNode }) {
+function ControlThread({
+  label,
+  bar,
+  children,
+}: {
+  /** For screen readers, which cannot see the line. */
+  label: string
+  bar: ReactNode
+  children: ReactNode
+}) {
   return (
-    <div className="control-thread">
+    <div className="control-thread" role="group" aria-label={label}>
       {bar}
       <div className="control-children">
         {Children.map(children, child => child && <div className="control-child">{child}</div>)}
@@ -184,18 +193,17 @@ const Figure = memo(function Figure({
         </p>
       ))}
       {figure.traces.length > 0 ? (
-        <Plot
-          data={figure.traces}
-          layout={{ ...figure.layout, autosize: true }}
-          useResizeHandler
-          style={{ width: '100%', height: `${figure.layout.height ?? 600}px` }}
-          config={PLOT_CONFIG}
-        />
+        <FittedPlot figure={figure} fitting={DELTA_FITTING} />
       ) : (
         <div className="no-data">{emptyMessage}</div>
       )}
     </section>
   )
+})
+
+/** Memoized for the same reason as `Figure`. */
+const UsagePlot = memo(function UsagePlot({ figure }: { figure: HandUsageFigure }) {
+  return <FittedPlot figure={figure} fitting={USAGE_FITTING} />
 })
 
 export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsProps>(
@@ -339,13 +347,14 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
               state={usagePosition}
               onChange={setUsagePosition}
             />
-            <HandUsagePlot figure={usage} />
+            <UsagePlot figure={usage} />
           </section>
         )}
 
         {/* Not before there are charts: controls with nothing under them look broken. */}
         {ledger && handClass && (
           <ControlThread
+            label={t('chart.situation.group')}
             bar={<ControlBar controls={FILTER_CONTROLS} state={filters} onChange={setFilters} />}
           >
             <Figure figure={ledger} emptyMessage={t('chart.situation.empty')} />
@@ -353,6 +362,7 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
             {/* The class chart's own two controls, kept beside it rather than in the bar above:
                 they do not narrow the data, they choose which row of the ledger to open up. */}
             <ControlThread
+              label={t('chart.handClass.group')}
               bar={<ControlBar controls={SCOPE_CONTROLS} state={scope} onChange={setScope} />}
             >
               <Figure figure={handClass} emptyMessage={t('chart.handClass.empty')} />

@@ -289,6 +289,8 @@
   "deepDive.lateReg.heatmap.caption.reading": "각 행은 하나의 진입 스택 구간이며, 행의 셀 합이 100%입니다. 그 깊이로 진입했을 때 수익이 어떻게 분포했는지 보여줍니다. 행 구간은 위 그림과 동일합니다.",
   "deepDive.lateReg.heatmap.caption.scale": "두 축 모두 로그2 구간입니다(15 vs 25 BB 차이가 60 vs 100 BB 차이보다 큽니다). 색은 제곱근 스케일이라 상금 없음 열이 나머지 셀을 묻어버리지 않습니다 — 정확한 비율과 개수는 셀에 마우스를 올려 확인하세요.",
 
+  "chart.situation.group": "필터와 필터가 적용되는 차트",
+  "chart.handClass.group": "핸드 종류별 분석: 선택 메뉴와 차트",
   "chart.situation.failed": "이 차트들을 생성하지 못했습니다. 자세한 내용은 브라우저 콘솔을 확인해주세요.",
   "chart.situation.ledger.title": "포지션별 프리플랍 의사결정 수익 (폴드 대비 Δbb)",
   "chart.situation.ledger.caption.row": "각 행은 당신이 특정 포지션에서 한 하나의 액션이며, n번의 의사결정을 모은 것입니다 — '오픈 상대 3벳 · CO'는 당신이 컷오프에서 3벳했다는 뜻입니다. 포지션은 언제나 상대가 아니라 당신의 포지션입니다. 상대의 포지션으로 나눠 보려면 위의 '상대의 레이즈 포지션' 필터를 사용하세요.",

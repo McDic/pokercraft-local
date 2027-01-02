@@ -9,8 +9,8 @@ import {
   buildPositionUsage,
   getHandUsageData,
   shouldStackGrids,
-  stackGrids,
   summarizeGrid,
+  fitHandUsage,
   tallyHandUsage,
 } from './handUsage'
 
@@ -177,7 +177,7 @@ describe('getHandUsageData', () => {
   it('stacks the grids with square cells when narrow', async () => {
     for (const offset of [BTN, BB]) {
       const figure = await figureOf([open, flat], offset)
-      const { layout } = stackGrids(figure, 340)
+      const { layout } = fitHandUsage(figure, 340)
       const margin = layout.margin as { l: number; r: number; t: number; b: number }
       const plotWidth = 340 - margin.l - margin.r
       const plotHeight = layout.height! - margin.t - margin.b
@@ -191,6 +191,31 @@ describe('getHandUsageData', () => {
       // First grid on top, with room between for the second one's title.
       if (spans.length === 2) expect(spans[0][0]).toBeGreaterThan(spans[1][1])
     }
+  })
+
+  it('leaves no blank area under side-by-side grids', async () => {
+    for (const offset of [BTN, BB]) {
+      const figure = await figureOf([open, flat], offset)
+      for (const width of [850, 1000, 1200]) {
+        const { layout } = fitHandUsage(figure, width)
+        const margin = layout.margin as { l: number; r: number; t: number; b: number }
+        const [from, to] = (layout.xaxis2 ?? layout.xaxis)!.domain!
+        const gridSide = (to - from) * (width - margin.l - margin.r)
+        expect(Math.abs(layout.height! - margin.t - margin.b - gridSide)).toBeLessThan(1)
+      }
+      expect(fitHandUsage(figure, 1600)).toBe(figure)
+    }
+  })
+
+  it('makes room for more legend lines only where the legend wraps', async () => {
+    const figure = await figureOf([open, flat], BTN)
+    const bottom = (width: number) => fitHandUsage(figure, width).layout.margin!.b!
+    expect(bottom(340)).toBeGreaterThan(bottom(800))
+  })
+
+  it('leaves dragging to the page, which a finger has to scroll', async () => {
+    const figure = await figureOf([open, flat], BTN)
+    for (const width of [0, 340, 1000]) expect(fitHandUsage(figure, width).layout.dragmode).toBe(false)
   })
 
   it('stacks only where there is some room, but not enough', () => {
