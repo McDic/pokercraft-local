@@ -225,12 +225,12 @@ function buildChartDivs(charts: ExportChart[], prefix: string): string {
 function buildPlotCalls(charts: ExportChart[], prefix: string): string {
   return charts
     .map(
-      (chart, i) => `plots.push(Plotly.newPlot(
+      (chart, i) => `draw(${embedJson(`${prefix}-${i}`)}, function() { return Plotly.newPlot(
         ${embedJson(`${prefix}-${i}`)},
         ${embedJson(chart.traces)},
         ${embedJson(toLightLayout(chart.layout))},
         ${embedJson(PLOT_CONFIG)}
-      ));`
+      ); });`
     )
     .join('\n      ')
 }
@@ -291,7 +291,7 @@ export function generateExportHTML(
   </div>
   ${
     present.length > 1
-      ? `<nav class="section-links">${present
+      ? `<nav class="section-links" aria-label="${escapeHtml(t('export.sections'))}">${present
           .map(s => `<a href="#${s.prefix}">${escapeHtml(t(s.titleKey))}</a>`)
           .join('')}</nav>`
       : ''
@@ -305,20 +305,35 @@ export function generateExportHTML(
   ${hasLive ? `<script>${embedScript(runtimeSource)}</script>` : ''}
   <script>
     document.addEventListener('DOMContentLoaded', function() {
-      var plots = [];
+      var drawn = [];
+      // One failure, such as Plotly not loading, must not take the rest of the page with it.
+      function draw(id, run) {
+        function fail(error) {
+          console.error(error);
+          var message = document.createElement('p');
+          message.className = 'no-data';
+          message.textContent = 'Failed to draw: ' + error;
+          document.getElementById(id).append(message);
+        }
+        try {
+          drawn.push(Promise.resolve(run()).catch(fail));
+        } catch (error) {
+          fail(error);
+        }
+      }
       ${present
         .map(s => {
           const live = liveMount(s)
           return live
-            ? `PokercraftExport.${live.name}(
+            ? `draw(${embedJson(`${s.prefix}-app`)}, function() { PokercraftExport.${live.name}(
         document.getElementById(${embedJson(`${s.prefix}-app`)}),
         ${embedJson(live.payload)}
-      );`
+      ); });`
             : buildPlotCalls(s.charts, s.prefix)
         })
         .join('\n      ')}
       // The browser followed a link to a section before the charts above it had any height.
-      Promise.all(plots).finally(function() {
+      Promise.all(drawn).then(function() {
         var target = location.hash && document.getElementById(location.hash.slice(1));
         if (target) requestAnimationFrame(function() { target.scrollIntoView(); });
       });

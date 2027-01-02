@@ -266,6 +266,7 @@
   "export.title": "Pokercraft Local - 내보낸 차트",
   "export.heading": "Pokercraft Local",
   "export.meta.exportedOn": "{{timestamp}}에 내보냄",
+  "export.sections": "섹션",
   "export.section.tournament": "토너먼트 결과 분석",
   "export.section.handHistory": "스택 & 에퀴티 분석",
   "export.section.situation": "프리플랍 상황 분석",

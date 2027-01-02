@@ -11,15 +11,16 @@ const tabs = vi.hoisted(() => ({
   handHistory: [] as unknown[],
   situation: null as unknown,
   deepDive: null as unknown,
-  computing: false,
+  computing: '',
 }))
+const worker = vi.hoisted(() => ({ isLoading: false }))
 
 vi.mock('./components', async importOriginal => {
   const charts = (key: 'tournament' | 'handHistory') =>
     function Charts({ ref }: { ref?: Ref<unknown> }) {
       useImperativeHandle(ref, () => ({
         getChartData: () => tabs[key],
-        isComputing: () => key === 'handHistory' && tabs.computing,
+        isComputing: () => tabs.computing === key,
       }))
       return null
     }
@@ -27,7 +28,7 @@ vi.mock('./components', async importOriginal => {
     function Live({ ref }: { ref?: Ref<unknown> }) {
       useImperativeHandle(ref, () => ({
         getExportPayload: () => tabs[key],
-        isComputing: () => false,
+        isComputing: () => tabs.computing === key,
       }))
       return null
     }
@@ -45,6 +46,10 @@ vi.mock('./export/htmlExport', async importOriginal => ({
   generateExportHTML: vi.fn(() => ''),
   downloadHTML: vi.fn(),
 }))
+vi.mock('./storage/savedFiles', async importOriginal => ({
+  ...(await importOriginal<typeof import('./storage/savedFiles')>()),
+  countSavedFiles: async () => 0,
+}))
 vi.mock('./hooks/useAnalysisWorker', async () => {
   const { makeHandHistory } = await import('./test/fixtures')
   const state = {
@@ -52,15 +57,14 @@ vi.mock('./hooks/useAnalysisWorker', async () => {
     handHistories: [makeHandHistory('TM1')],
     bankrollResults: [],
     errors: [],
-    isLoading: false,
   }
-  return { useAnalysisWorker: () => state }
+  return { useAnalysisWorker: () => ({ ...state, ...worker }) }
 })
 
 let container: HTMLDivElement
 let root: Root
 
-beforeEach(() => {
+beforeEach(async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.mocked(generateExportHTML).mockClear()
   Object.assign(tabs, {
@@ -68,12 +72,14 @@ beforeEach(() => {
     handHistory: [{}],
     situation: {},
     deepDive: {},
-    computing: false,
+    computing: '',
   })
+  worker.isLoading = false
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
-  act(() => root.render(<App />))
+  // Async, so that looking for saved files finishes inside it.
+  await act(async () => root.render(<App />))
 })
 
 afterEach(() => {
@@ -98,8 +104,17 @@ describe('the export button', () => {
     expect(exported()).toEqual([['stack-equity', 'preflop-situations']])
   })
 
-  it('asks first while any tab is computing, then includes what finished meanwhile', () => {
-    Object.assign(tabs, { computing: true, deepDive: null })
+  it.each(['tournament', 'handHistory', 'situation'])('asks first while %s is computing', tab => {
+    tabs.computing = tab
+    click('Export HTML')
+    expect(exported()).toEqual([])
+    expect(container.textContent).toContain('Charts still calculating')
+  })
+
+  it('asks first while the worker is busy, then includes what finished meanwhile', () => {
+    worker.isLoading = true
+    tabs.deepDive = null
+    act(() => root.render(<App />))
     click('Export HTML')
     expect(exported()).toEqual([])
 

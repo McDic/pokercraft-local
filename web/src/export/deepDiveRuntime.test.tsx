@@ -100,6 +100,13 @@ describe('the exported Deep Dive', () => {
     expect(react).toHaveBeenCalledTimes(2)
   })
 
+  it('still shows the table when Plotly did not load', () => {
+    delete (window as unknown as { Plotly?: unknown }).Plotly
+    const page = openDownload()
+    expect(page.querySelectorAll('tbody tr')).toHaveLength(3)
+    expect(page.textContent?.match(/Failed to draw this chart/g)).toHaveLength(2)
+  })
+
   it('has nothing to export when no analysis found anything', () => {
     act(() => root.render(<DeepDiveCharts ref={ref} tournaments={[]} handHistories={[]} />))
     expect(ref.current!.getExportPayload()).toBeNull()

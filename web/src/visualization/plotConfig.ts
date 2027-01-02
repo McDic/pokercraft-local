@@ -1,6 +1,6 @@
 /**
  * The one Plotly `config` every chart is drawn with — in the app, in the static
- * export charts, and in the export's live situation runtime.
+ * export charts, and in the export's live live sections.
  */
 
 import type { Config } from 'plotly.js'

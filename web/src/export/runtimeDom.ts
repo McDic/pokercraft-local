@@ -80,7 +80,7 @@ export class FigureBlock<F extends Figure & { caption: string[] }> {
     this.container.style.display = hasRows ? '' : 'none'
 
     if (!hasRows) {
-      window.Plotly.purge(this.plot)
+      if (this.drawn) window.Plotly.purge(this.plot)
       this.drawn = null
       return
     }
@@ -93,7 +93,7 @@ export class FigureBlock<F extends Figure & { caption: string[] }> {
     // Where the arrangement stays the same, Plotly's own responsive resizing is enough.
     if (fitted === this.drawn?.fitted) return
     const narrow = this.fitting.isNarrow(this.width)
-    if (this.drawn && narrow !== this.drawn.narrow) window.Plotly.purge(this.plot)
+    const rearranged = this.drawn !== null && narrow !== this.drawn.narrow
     this.drawn = { fitted, narrow }
 
     // A chart that fails must say so. Swallowing this would leave a blank white box and no
@@ -101,15 +101,22 @@ export class FigureBlock<F extends Figure & { caption: string[] }> {
     // chart, which is the exact regression PR #32 ("show the user when a chart fails") fixed
     // everywhere else. The message is deliberately not translated: it is a stack trace for a
     // person who is about to file a bug, not prose for a reader.
-    window.Plotly.react(
-      this.plot,
-      fitted.traces,
-      toLightLayout(fitted.layout),
-      PLOT_CONFIG
-    ).catch((error: unknown) => {
+    const fail = (error: unknown) => {
       this.container.style.display = 'none'
       this.empty.style.display = ''
       this.empty.textContent = `Failed to draw this chart: ${String(error)}`
-    })
+    }
+    // Both ways of failing: if Plotly never loaded, this throws instead of rejecting.
+    try {
+      if (rearranged) window.Plotly.purge(this.plot)
+      window.Plotly.react(
+        this.plot,
+        fitted.traces,
+        toLightLayout(fitted.layout),
+        PLOT_CONFIG
+      ).catch(fail)
+    } catch (error) {
+      fail(error)
+    }
   }
 }
