@@ -9,7 +9,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { deleteSavedFiles, loadSavedFiles, saveFiles } from './storage/savedFiles'
+import { deleteSavedFiles, loadSavedFiles, saveFiles as saveRecords } from './storage/savedFiles'
 import { makeHandHistory, makeTournament } from './test/fixtures'
 import { reloadPage } from './utils/reload'
 
@@ -141,6 +141,11 @@ async function drop(...names: string[]) {
 
 const alert = () => container.querySelector('[role="alert"]')?.textContent ?? null
 const note = () => container.querySelector('.saved-files-bar p')!.textContent
+const saveFiles = async (files: File[], replace: boolean) =>
+  saveRecords(
+    await Promise.all(files.map(async f => ({ name: f.name, data: await f.arrayBuffer() }))),
+    replace
+  )
 const saved = async () => (await loadSavedFiles()).map(f => f.name)
 
 beforeEach(() => {
@@ -151,6 +156,7 @@ beforeEach(() => {
   FakeWorker.parsed = []
   FakeWorker.held = null
   vi.mocked(reloadPage).mockClear()
+  window.history.replaceState(null, '')
   container = document.createElement('div')
   document.body.appendChild(container)
 })
@@ -226,6 +232,21 @@ describe('with no saved files', () => {
     await settle()
 
     expect(await saved()).toEqual(['t1.txt', 't2.txt'])
+  })
+
+  it('saves the others when one file cannot be read, and keeps saying so', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const read = File.prototype.arrayBuffer
+    vi.spyOn(File.prototype, 'arrayBuffer').mockImplementation(function (this: File) {
+      if (this.name === 't2.txt') return Promise.reject(new DOMException('changed', 'NotReadableError'))
+      return read.call(this)
+    })
+    await drop('t1.txt', 't2.txt', 't3.txt')
+    await click('Keep')
+    await drop('t4.txt')
+
+    expect(await saved()).toEqual(['t1.txt', 't3.txt', 't4.txt'])
+    expect(alert()).toContain('could not be saved')
   })
 
   it('asks again on the next visit', async () => {
@@ -441,6 +462,12 @@ describe('Clear data', () => {
     expect(await saved()).toEqual([])
   })
 
+  /** Loads the page again, as the reload would: the history entry survives it. */
+  async function afterReload() {
+    expect(reloadPage).toHaveBeenCalledTimes(1)
+    await reopenPage()
+  }
+
   function breakDeletion() {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     return vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementation(() => {
@@ -448,37 +475,69 @@ describe('Clear data', () => {
     })
   }
 
-  it('does not pretend to have worked when deleting fails, and later uploads are still saved', async () => {
+  it('still empties the page when deleting fails, and then says that files are left', async () => {
     await openPage()
     await drop('t1.txt')
     await click('Keep')
     breakDeletion()
     await clearData()
+    await afterReload()
 
-    expect(reloadPage).not.toHaveBeenCalled()
     expect(alert()).toContain('could not be deleted')
+    expect(button('Restore')).toBeDefined()
+    expect(container.querySelector('.stats-bar')).toBeNull()
 
-    await drop('t2.txt')
-    expect(await saved()).toEqual(['t1.txt', 't2.txt'])
+    // Said once, not on every later visit.
+    await reopenPage()
+    expect(alert()).toBeNull()
   })
 
-  it('still clears the page when deleting fails but nothing was saved', async () => {
+  it('reports a failed deletion of a save that was still running', async () => {
+    await openPage()
+    const release = holdFile('t1.txt')
+    await drop('t1.txt')
+    await click('Keep')
+    breakDeletion()
+    await clearData()
+    release()
+    await settle()
+    await afterReload()
+
+    expect(alert()).toContain('could not be deleted')
+  })
+
+  it('reports nothing when deleting fails but there was nothing to delete', async () => {
     await openPage()
     await drop('t1.txt')
     await click('No thanks')
     breakDeletion()
     await clearData()
+    await afterReload()
 
-    expect(reloadPage).toHaveBeenCalledTimes(1)
+    expect(alert()).toBeNull()
   })
 })
 
-describe('when the browser refuses storage', () => {
+describe.each([
+  [
+    'at once',
+    () => {
+      throw new DOMException('denied', 'SecurityError')
+    },
+  ],
+  [
+    // What Chromium does when the user blocks site data.
+    'through an error event',
+    () => {
+      const request = { error: new DOMException('denied', 'UnknownError') } as IDBOpenDBRequest
+      queueMicrotask(() => request.onerror?.(new Event('error')))
+      return request
+    },
+  ],
+])('when the browser refuses storage %s', (_, refuse) => {
   beforeEach(async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.spyOn(globalThis.indexedDB, 'open').mockImplementation(() => {
-      throw new DOMException('denied', 'SecurityError')
-    })
+    vi.spyOn(globalThis.indexedDB, 'open').mockImplementation(refuse)
     await openPage()
   })
 
@@ -491,10 +550,13 @@ describe('when the browser refuses storage', () => {
   })
 
   it('can still clear what is loaded', async () => {
+    await drop('t1.txt')
     await click('Clear data')
     await click('Clear data')
-
     expect(reloadPage).toHaveBeenCalledTimes(1)
+
+    await reopenPage()
+    expect(alert()).toBeNull()
   })
 })
 
@@ -524,17 +586,17 @@ describe('when storage does not answer', () => {
     await openPage()
   })
 
-  it('opens for uploads after a few seconds', async () => {
+  it('opens for uploads after a second', async () => {
     await drop('t2.txt')
     expect(FakeWorker.parsed).toEqual([])
 
-    await advance(3_000)
+    await advance(1_000)
     await drop('t2.txt')
     expect(FakeWorker.parsed).toEqual([['t2.txt']])
   })
 
   it('offers the saved files if the answer does come', async () => {
-    await advance(3_000)
+    await advance(1_000)
     expect(button('Restore')).toBeUndefined()
 
     answer()
@@ -544,12 +606,41 @@ describe('when storage does not answer', () => {
 
   it('admits that Clear data may have left files behind', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    await advance(3_000)
+    await advance(1_000)
     await click('Clear data')
     await click('Clear data')
-    await advance(10_000)
-
     expect(reloadPage).not.toHaveBeenCalled()
+    await advance(10_000)
+    expect(reloadPage).toHaveBeenCalledTimes(1)
+
+    await reopenPage()
     expect(alert()).toContain('could not be deleted')
+  })
+
+  it('takes one upload at a time while counting, so that one answer covers all it applies to', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    answer()
+    await settle()
+    await click('Start fresh')
+    await drop('t2.txt')
+    await drop('t3.txt')
+    expect(dialog()).toBeNull()
+
+    await advance(1_000)
+    await click('No thanks')
+    expect(FakeWorker.parsed).toEqual([['t2.txt']])
+    expect(dialog()).toBeNull()
+  })
+
+  it('goes back to the offer when restoring takes forever', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer()
+    await settle()
+    await click('Restore')
+    expect(button('Restore')).toBeUndefined()
+
+    await advance(30_000)
+    expect(alert()).toContain('could not be read')
+    expect(button('Restore')).toBeDefined()
   })
 })

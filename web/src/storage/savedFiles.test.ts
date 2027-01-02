@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { countSavedFiles, deleteSavedFiles, loadSavedFiles, saveFiles } from './savedFiles'
 
-const file = (name: string, content = name) => new File([content], name)
+const file = (name: string) => ({ name, data: new TextEncoder().encode(name).buffer as ArrayBuffer })
 const names = async () => (await loadSavedFiles()).map(f => f.name)
 
 beforeEach(() => deleteSavedFiles())
@@ -11,7 +11,7 @@ afterEach(() => vi.restoreAllMocks())
 describe('savedFiles', () => {
   it('gives files back with their name and exact bytes', async () => {
     const bytes = new Uint8Array([0x50, 0x4b, 0, 255, 128])
-    await saveFiles([new File([bytes], 'a.zip')], false)
+    await saveFiles([{ name: 'a.zip', data: bytes.buffer }], false)
 
     const [loaded] = await loadSavedFiles()
     expect(loaded.name).toBe('a.zip')

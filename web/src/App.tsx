@@ -117,15 +117,16 @@ function App() {
     runAnalysis,
   } = useAnalysisWorker(savedFiles.save)
 
-  const handleFilesSelected = async (selected: FileList | File[]) => {
+  const handleFilesSelected = (selected: FileList | File[]) => {
     const files = Array.from(selected)
     if (!savedFiles.mustAsk) {
       parseFiles(files)
       return
     }
+    setPendingUpload(files)
     // The dialog says what will happen to the files already saved, so it needs the current count.
-    await savedFiles.recount()
-    setPendingUpload(pending => [...(pending ?? []), ...files])
+    // It opens once that is done.
+    savedFiles.recount()
   }
 
   const answerKeep = (keep: boolean) => {
@@ -354,7 +355,7 @@ function App() {
 
       {/* Dismissing this one counts as "No thanks", so nothing is ever saved by accident. */}
       <ConfirmModal
-        open={pendingUpload !== null}
+        open={pendingUpload !== null && savedFiles.status === 'ready'}
         title={t('modal.keep.title')}
         message={
           savedFiles.keepEffect === 'first'

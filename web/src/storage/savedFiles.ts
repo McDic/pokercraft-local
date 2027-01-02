@@ -9,7 +9,7 @@
 const DB_NAME = 'pokercraft-local'
 const STORE = 'files'
 
-interface SavedFile {
+export interface SavedFile {
   name: string
   data: ArrayBuffer
 }
@@ -21,18 +21,6 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
-}
-
-/**
- * Whether `error` means that this browser does not let the site store anything, as opposed to a
- * failure that could pass and leave saved files behind.
- */
-export function isStorageRefused(error: unknown): boolean {
-  if (typeof indexedDB === 'undefined') return true
-  return (
-    error instanceof DOMException &&
-    (error.name === 'SecurityError' || error.name === 'InvalidStateError')
-  )
 }
 
 /** Runs `work` in one transaction: either all of it is stored, or none of it. */
@@ -72,14 +60,10 @@ export async function loadSavedFiles(): Promise<File[]> {
  * Saves `files` after the ones already there or, with `replace`, instead of them. Returns how many
  * files are saved now. If it fails, what was saved before is untouched.
  */
-export async function saveFiles(files: File[], replace: boolean): Promise<number> {
-  // Read up front: a transaction closes itself as soon as it is left waiting for anything else.
-  const records: SavedFile[] = await Promise.all(
-    files.map(async file => ({ name: file.name, data: await file.arrayBuffer() }))
-  )
+export function saveFiles(files: SavedFile[], replace: boolean): Promise<number> {
   return withStore('readwrite', store => {
     if (replace) store.clear()
-    for (const record of records) store.add(record)
+    for (const file of files) store.add(file)
     return store.count()
   })
 }
