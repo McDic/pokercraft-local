@@ -127,6 +127,21 @@ function renderControls<S>(
   return bar
 }
 
+/** A bar of controls and everything it affects. The DOM half of `ControlThread`. */
+function renderThread(bar: HTMLElement, affected: HTMLElement[]): HTMLDivElement {
+  const children = el('div', 'control-children')
+  children.append(
+    ...affected.map(node => {
+      const child = el('div', 'control-child')
+      child.append(node)
+      return child
+    })
+  )
+  const thread = el('div', 'control-thread')
+  thread.append(bar, children)
+  return thread
+}
+
 /** One control as a row of buttons. The DOM half of `ButtonBar` in `SituationCharts.tsx`. */
 function renderButtons<S>(
   control: Control<S>,
@@ -319,10 +334,7 @@ export function mount(root: HTMLElement, payload: SituationExport): void {
 
   root.append(
     usage.root,
-    filterBar,
-    ledger.root,
-    scopeBar,
-    handClass.root
+    renderThread(filterBar, [ledger.root, renderThread(scopeBar, [handClass.root])])
   )
   redrawUsage()
   redrawProfit()

@@ -22,7 +22,15 @@
  * scope, so choosing a different action to break down must not rebuild it.
  */
 
-import { useState, useEffect, useMemo, forwardRef, useImperativeHandle } from 'react'
+import {
+  Children,
+  useState,
+  useEffect,
+  useMemo,
+  forwardRef,
+  useImperativeHandle,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import Plot from './plot'
 import { ChartCaption } from './ChartCaption'
@@ -47,6 +55,7 @@ import { DEFAULT_SCOPE, getHandClassProfitData } from '../visualization/handHist
 import type { SituationExport } from '../export/situationPayload'
 import { exportableSituations } from '../export/situationPayload'
 import en from '../i18n/locales/en.json'
+import './controlThread.css'
 
 interface SituationChartsProps {
   handHistories: HandHistory[]
@@ -99,6 +108,23 @@ function ControlBar<S>({
           </select>
         </label>
       ))}
+    </div>
+  )
+}
+
+/**
+ * A bar of controls with a line down to everything it affects, threads inside it included.
+ *
+ * The DOM half is `renderThread` in `export/situationRuntime.ts`; the look of both is in
+ * controlThread.css.
+ */
+function ControlThread({ bar, children }: { bar: ReactNode; children: ReactNode }) {
+  return (
+    <div className="control-thread">
+      {bar}
+      <div className="control-children">
+        {Children.map(children, child => child && <div className="control-child">{child}</div>)}
+      </div>
     </div>
   )
 }
@@ -274,15 +300,19 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
           </section>
         )}
 
-        <ControlBar controls={FILTER_CONTROLS} state={filters} onChange={setFilters} />
+        <ControlThread
+          bar={<ControlBar controls={FILTER_CONTROLS} state={filters} onChange={setFilters} />}
+        >
+          {ledger && <Figure figure={ledger} emptyMessage={t('chart.situation.empty')} />}
 
-        {ledger && <Figure figure={ledger} emptyMessage={t('chart.situation.empty')} />}
-
-        {/* The class chart's own two controls, kept beside it rather than in the bar above:
-            they do not narrow the data, they choose which row of the ledger to open up. */}
-        <ControlBar controls={SCOPE_CONTROLS} state={scope} onChange={setScope} />
-
-        {handClass && <Figure figure={handClass} emptyMessage={t('chart.handClass.empty')} />}
+          {/* The class chart's own two controls, kept beside it rather than in the bar above:
+              they do not narrow the data, they choose which row of the ledger to open up. */}
+          <ControlThread
+            bar={<ControlBar controls={SCOPE_CONTROLS} state={scope} onChange={setScope} />}
+          >
+            {handClass && <Figure figure={handClass} emptyMessage={t('chart.handClass.empty')} />}
+          </ControlThread>
+        </ControlThread>
       </div>
     )
   }

@@ -117,6 +117,8 @@ export default defineConfig({
     environment: 'jsdom',
     // Initializes i18next once, so components calling useTranslation() have it.
     setupFiles: ['./src/test/setup.ts'],
+    // Vitest blanks CSS files unless told not to, and this one is inlined into the export.
+    css: { include: /controlThread\.css/ },
   },
   // WASM support will be added here when we integrate the Rust WASM module
 })

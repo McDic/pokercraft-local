@@ -151,6 +151,8 @@ describe('generateExportHTML', () => {
 
       expect(html).toContain('<div id="situation-app"></div>')
       expect(html).toContain('PokercraftSituation.mount(')
+      // And so are the lines that tie each row of controls to its charts.
+      expect(html).toContain('.control-children {')
       // The bundle really is in there, not just the call that needs it.
       expect(html).toContain('var PokercraftSituation')
       // A live section draws itself; a static `Plotly.newPlot` would be a second, stale copy.
