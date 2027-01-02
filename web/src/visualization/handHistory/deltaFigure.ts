@@ -390,7 +390,7 @@ export function fitDeltaFigure(figure: DeltaFigure, width: number): DeltaFigure 
         ...layout.xaxis2,
         domain: totalPanel,
         title: axisTitle(layout.xaxis2, totalPanel),
-        nticks: 3,
+        nticks: 4,
         fixedrange: true,
       },
       yaxis: { ...layout.yaxis, showticklabels: false, zeroline: false, autorange: false, range },
