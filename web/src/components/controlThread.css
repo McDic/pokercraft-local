@@ -9,7 +9,7 @@
   --thread-gap: 1.5rem;
   /* Set here rather than on .control-thread, so a highlight stops at its own level instead of
      being inherited by the threads inside. */
-  --thread-line: #4a4a46;
+  --thread-line: #73736c;
   display: flex;
   flex-direction: column;
   gap: var(--thread-gap);
@@ -24,6 +24,7 @@
 /* The branch: down from the controls, then a curve into this child. */
 .control-child::before {
   content: '';
+  box-sizing: border-box;
   position: absolute;
   top: calc(-1 * var(--thread-gap));
   left: calc(-1 * var(--thread-indent) + 10px);
@@ -44,10 +45,13 @@
   border-left: 2px solid var(--thread-line);
 }
 
-/* Using a row of controls lights up the line to what it changes. */
+/* Using a row of controls lights up the line to what it changes. Only one at a time: a dropdown
+   keeps focus after a mouse click, so the row under the pointer wins over the focused one. */
 .control-thread:has(> .situation-filters:hover) > .control-children,
-.control-thread:has(> .situation-filters:focus-within) > .control-children {
-  --thread-line: #a3a199;
+:root:not(:has(.situation-filters:hover))
+  .control-thread:has(> .situation-filters:focus-within)
+  > .control-children {
+  --thread-line: #d3d1c7;
 }
 
 @media (max-width: 768px) {
@@ -57,7 +61,7 @@
 
   .control-child::before {
     left: calc(-1 * var(--thread-indent) + 2px);
-    width: calc(var(--thread-indent) - 4px);
+    width: calc(var(--thread-indent) - 6px);
     border-bottom-left-radius: 8px;
   }
 
