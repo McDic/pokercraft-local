@@ -7,13 +7,22 @@ import type { TranslationKey } from '../i18n'
 
 interface SavedFilesBarProps {
   savedCount: number
-  /** This browser refuses to store anything. */
+  /** If not, the saved files are an earlier visit's, and maybe another person's. */
+  savedThisVisit: boolean
   isUnavailable: boolean
+  isClearing: boolean
   error: TranslationKey | null
   onClear: () => void
 }
 
-export function SavedFilesBar({ savedCount, isUnavailable, error, onClear }: SavedFilesBarProps) {
+export function SavedFilesBar({
+  savedCount,
+  savedThisVisit,
+  isUnavailable,
+  isClearing,
+  error,
+  onClear,
+}: SavedFilesBarProps) {
   const { t } = useTranslation()
 
   return (
@@ -22,6 +31,12 @@ export function SavedFilesBar({ savedCount, isUnavailable, error, onClear }: Sav
         <p>
           {isUnavailable ? (
             t('storage.note.unavailable')
+          ) : savedCount > 0 && !savedThisVisit ? (
+            <Trans
+              i18nKey="storage.note.earlier"
+              values={{ value: savedCount }}
+              components={{ b: <strong /> }}
+            />
           ) : savedCount > 0 ? (
             <Trans
               i18nKey="storage.note.saved"
@@ -38,7 +53,7 @@ export function SavedFilesBar({ savedCount, isUnavailable, error, onClear }: Sav
           </p>
         )}
       </div>
-      <button className="clear-data-button" onClick={onClear}>
+      <button className="clear-data-button" onClick={onClear} disabled={isClearing}>
         {t('storage.clear')}
       </button>
     </section>

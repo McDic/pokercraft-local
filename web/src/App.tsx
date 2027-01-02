@@ -117,14 +117,15 @@ function App() {
     runAnalysis,
   } = useAnalysisWorker(savedFiles.save)
 
-  const handleFilesSelected = (selected: FileList | File[]) => {
-    // Copied at once: a file input empties its own list later.
+  const handleFilesSelected = async (selected: FileList | File[]) => {
     const files = Array.from(selected)
-    if (savedFiles.mustAsk) {
-      setPendingUpload(files)
-    } else {
+    if (!savedFiles.mustAsk) {
       parseFiles(files)
+      return
     }
+    // The dialog says what will happen to the files already saved, so it needs the current count.
+    await savedFiles.recount()
+    setPendingUpload(pending => [...(pending ?? []), ...files])
   }
 
   const answerKeep = (keep: boolean) => {
@@ -135,7 +136,7 @@ function App() {
 
   const handleRestore = async () => {
     const files = await savedFiles.restore()
-    if (files) parseFiles(files)
+    if (files.length > 0) parseFiles(files)
   }
 
   // Auto-run analysis whenever the tournament set actually changes. `tournaments`
@@ -268,7 +269,9 @@ function App() {
 
       <SavedFilesBar
         savedCount={savedFiles.savedCount}
+        savedThisVisit={savedFiles.savedThisVisit}
         isUnavailable={savedFiles.status === 'unavailable'}
+        isClearing={savedFiles.isClearing}
         error={savedFiles.error}
         onClear={() => setIsConfirmingClear(true)}
       />

@@ -9,8 +9,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { loadSavedFiles, saveFiles } from './storage/savedFiles'
-import { makeTournament } from './test/fixtures'
+import { deleteSavedFiles, loadSavedFiles, saveFiles } from './storage/savedFiles'
+import { makeHandHistory, makeTournament } from './test/fixtures'
 import { reloadPage } from './utils/reload'
 
 vi.mock('./utils/reload', () => ({ reloadPage: vi.fn() }))
@@ -23,7 +23,10 @@ vi.mock('./components', async importOriginal => ({
 }))
 vi.mock('./components/plot', () => ({ default: () => null }))
 
-/** Finds one tournament per digit in a file's name: 't12.txt' holds tournaments 1 and 2. */
+/**
+ * Reads a file's contents off its name: 't12.txt' holds tournaments 1 and 2, 'h12.txt' hands 1 and
+ * 2, and a name without digits nothing.
+ */
 class FakeWorker {
   static parsed: string[][] = []
   /** Holds results back until released, to act while a parse is running. */
@@ -33,16 +36,22 @@ class FakeWorker {
   postMessage({ type, files }: { type: string; files?: File[] }) {
     if (type !== 'parse') return
     FakeWorker.parsed.push(files!.map(f => f.name))
-    const perFile = files!.map(f => [...f.name.matchAll(/\d/g)].map(m => makeTournament(+m[0])))
+    const ids = (f: File, kind: string) =>
+      f.name.includes(kind + f.name.match(/\d/)?.[0]) ? [...f.name.matchAll(/\d/g)].map(m => +m[0]) : []
+    const tournaments = files!.map(f => ids(f, 't').map(id => makeTournament(id)))
+    const hands = files!.map(f => ids(f, 'h').map(id => makeHandHistory(`TM${id}`)))
     const reply = () =>
       this.onmessage?.({
         data: {
           type: 'result',
           parseResult: {
-            tournaments: perFile.flat(),
-            handHistories: [],
+            tournaments: tournaments.flat(),
+            handHistories: hands.flat(),
             errors: [],
-            countsByFile: perFile.map(t => ({ tournaments: t.length, handHistories: 0 })),
+            countsByFile: files!.map((_, i) => ({
+              tournaments: tournaments[i].length,
+              handHistories: hands[i].length,
+            })),
           },
         },
       } as MessageEvent)
@@ -57,8 +66,35 @@ const originalWorker = globalThis.Worker
 let container: HTMLDivElement
 let root: Root
 
-/** Long enough for the fake database, which answers through timers. */
-const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 30)))
+/** Knows whether any database work is under way: every operation opens a connection and closes it. */
+class TrackedIDBFactory extends IDBFactory {
+  static active = 0
+
+  open(name: string, version?: number) {
+    TrackedIDBFactory.active++
+    const request = super.open(name, version)
+    request.addEventListener('success', () => {
+      const db = request.result
+      const close = db.close.bind(db)
+      db.close = () => {
+        TrackedIDBFactory.active--
+        close()
+      }
+    })
+    return request
+  }
+}
+
+// Kept aside because some tests replace it.
+const realSetTimeout = globalThis.setTimeout
+
+/** Waits until the database has been idle for a few turns. */
+async function settle() {
+  for (let idle = 0; idle < 4; idle++) {
+    await act(() => new Promise(resolve => realSetTimeout(resolve, 3)))
+    if (TrackedIDBFactory.active > 0) idle = -1
+  }
+}
 
 async function openPage() {
   root = createRoot(container)
@@ -84,6 +120,18 @@ async function click(label: string) {
   await settle()
 }
 
+/** Makes reading `name` wait, which holds up the save it is part of. Returns what lets it go. */
+function holdFile(name: string): () => void {
+  const read = File.prototype.arrayBuffer
+  let release = () => {}
+  const held = new Promise<void>(resolve => (release = resolve))
+  vi.spyOn(File.prototype, 'arrayBuffer').mockImplementation(async function (this: File) {
+    if (this.name === name) await held
+    return read.call(this)
+  })
+  return release
+}
+
 async function drop(...names: string[]) {
   const event = new Event('drop', { bubbles: true, cancelable: true })
   Object.assign(event, { dataTransfer: { files: names.map(name => new File([name], name)) } })
@@ -91,11 +139,14 @@ async function drop(...names: string[]) {
   await settle()
 }
 
+const alert = () => container.querySelector('[role="alert"]')?.textContent ?? null
+const note = () => container.querySelector('.saved-files-bar p')!.textContent
 const saved = async () => (await loadSavedFiles()).map(f => f.name)
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  globalThis.indexedDB = new IDBFactory()
+  globalThis.indexedDB = new TrackedIDBFactory()
+  TrackedIDBFactory.active = 0
   globalThis.Worker = FakeWorker as unknown as typeof Worker
   FakeWorker.parsed = []
   FakeWorker.held = null
@@ -108,6 +159,7 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   globalThis.Worker = originalWorker
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -157,6 +209,25 @@ describe('with no saved files', () => {
     expect(await saved()).toEqual(['t1.txt', 't12.txt'])
   })
 
+  it('saves hand histories too, by the same rule', async () => {
+    await drop('t1.txt', 'h1.txt')
+    await click('Keep')
+    await drop('h1-again.txt', 'h12.txt')
+
+    expect(await saved()).toEqual(['t1.txt', 'h1.txt', 'h12.txt'])
+  })
+
+  it('saves each file once when an upload arrives during a slow save', async () => {
+    const release = holdFile('t1.txt')
+    await drop('t1.txt')
+    await click('Keep')
+    await drop('t2.txt')
+    release()
+    await settle()
+
+    expect(await saved()).toEqual(['t1.txt', 't2.txt'])
+  })
+
   it('asks again on the next visit', async () => {
     await drop('t1.txt')
     await click('No thanks')
@@ -174,7 +245,7 @@ describe('with no saved files', () => {
     await drop('t1.txt')
     await click('Keep')
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('could not be saved')
+    expect(alert()).toContain('could not be saved')
     expect(container.querySelector('.stats-bar')?.textContent).toContain('1 tournaments')
   })
 })
@@ -252,6 +323,32 @@ describe('with saved files', () => {
     expect(await saved()).toEqual(['t3.txt'])
   })
 
+  it('keeps a failed replacement for the next save, instead of losing it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const full = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    await click('Start fresh')
+    await drop('t3.txt', 't4.txt')
+    await click('Keep')
+    expect(alert()).toContain('could not be saved')
+    expect(await saved()).toEqual(['t1.txt', 't2.txt'])
+
+    full.mockRestore()
+    await drop('t5.txt')
+    expect(alert()).toBeNull()
+    expect(await saved()).toEqual(['t3.txt', 't4.txt', 't5.txt'])
+  })
+
+  it('says whose visit the saved files are from', async () => {
+    expect(note()).toContain('on an earlier visit: 2')
+    await click('Restore')
+    await drop('t3.txt')
+    await click('Keep')
+
+    expect(note()).toContain('saved in this browser: 3')
+  })
+
   it('stays on the offer when they cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => {
@@ -259,8 +356,41 @@ describe('with saved files', () => {
     })
     await click('Restore')
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('could not be read')
+    expect(alert()).toContain('could not be read')
     expect(button('Restore')).toBeDefined()
+  })
+})
+
+describe('with another tab open', () => {
+  const file = (name: string) => new File(['x'], name)
+
+  it('describes the files saved by now, not when the page loaded', async () => {
+    await saveFiles([file('t1.txt')], false)
+    await openPage()
+    await click('Start fresh')
+    await saveFiles([file('t2.txt')], false)
+    await drop('t3.txt')
+
+    expect(dialog()).toContain('The files already saved (2) will be deleted')
+  })
+
+  it('says that files will be added to some it did not find at first', async () => {
+    await openPage()
+    await saveFiles([file('t1.txt')], false)
+    await drop('t3.txt')
+
+    expect(dialog()).toContain('added to the files already saved (1)')
+  })
+
+  it('says so when the files to restore are gone', async () => {
+    await saveFiles([file('t1.txt')], false)
+    await openPage()
+    await deleteSavedFiles()
+    await click('Restore')
+
+    expect(alert()).toContain('no saved files in this browser any more')
+    expect(FakeWorker.parsed).toEqual([])
+    expect(container.querySelector('input[type="file"]')).not.toBeNull()
   })
 })
 
@@ -297,17 +427,49 @@ describe('Clear data', () => {
     expect(await saved()).toEqual([])
   })
 
-  it('does not pretend to have worked when deleting fails', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    await saveFiles([new File(['x'], 't1.txt')], false)
+  it('deletes what a save still running at the time goes on to write', async () => {
     await openPage()
-    vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementation(() => {
+    const release = holdFile('t1.txt')
+    await drop('t1.txt')
+    await click('Keep')
+    await clearData()
+    expect(reloadPage).not.toHaveBeenCalled()
+
+    release()
+    await settle()
+    expect(reloadPage).toHaveBeenCalledTimes(1)
+    expect(await saved()).toEqual([])
+  })
+
+  function breakDeletion() {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    return vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementation(() => {
       throw new DOMException('broken', 'UnknownError')
     })
+  }
+
+  it('does not pretend to have worked when deleting fails, and later uploads are still saved', async () => {
+    await openPage()
+    await drop('t1.txt')
+    await click('Keep')
+    breakDeletion()
     await clearData()
 
     expect(reloadPage).not.toHaveBeenCalled()
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain('could not be deleted')
+    expect(alert()).toContain('could not be deleted')
+
+    await drop('t2.txt')
+    expect(await saved()).toEqual(['t1.txt', 't2.txt'])
+  })
+
+  it('still clears the page when deleting fails but nothing was saved', async () => {
+    await openPage()
+    await drop('t1.txt')
+    await click('No thanks')
+    breakDeletion()
+    await clearData()
+
+    expect(reloadPage).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -325,7 +487,7 @@ describe('when the browser refuses storage', () => {
 
     expect(dialog()).toBeNull()
     expect(FakeWorker.parsed).toEqual([['t1.txt']])
-    expect(container.textContent).toContain('does not allow saving')
+    expect(container.textContent).toContain('storage is not available')
   })
 
   it('can still clear what is loaded', async () => {
@@ -333,5 +495,61 @@ describe('when the browser refuses storage', () => {
     await click('Clear data')
 
     expect(reloadPage).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('when storage does not answer', () => {
+  const advance = async (ms: number) => {
+    act(() => void vi.advanceTimersByTime(ms))
+    await settle()
+  }
+  /** Lets the page's first database request through, late. */
+  let answer: () => void
+
+  beforeEach(async () => {
+    await saveFiles([new File(['x'], 't1.txt')], false)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const open = globalThis.indexedDB.open.bind(globalThis.indexedDB)
+    vi.spyOn(globalThis.indexedDB, 'open').mockImplementation(() => {
+      const request = {} as IDBOpenDBRequest
+      answer = () => {
+        const real = open('pokercraft-local', 1)
+        real.onsuccess = event => {
+          Object.defineProperty(request, 'result', { value: real.result })
+          request.onsuccess?.(event)
+        }
+      }
+      return request
+    })
+    await openPage()
+  })
+
+  it('opens for uploads after a few seconds', async () => {
+    await drop('t2.txt')
+    expect(FakeWorker.parsed).toEqual([])
+
+    await advance(3_000)
+    await drop('t2.txt')
+    expect(FakeWorker.parsed).toEqual([['t2.txt']])
+  })
+
+  it('offers the saved files if the answer does come', async () => {
+    await advance(3_000)
+    expect(button('Restore')).toBeUndefined()
+
+    answer()
+    await settle()
+    expect(button('Restore')).toBeDefined()
+  })
+
+  it('admits that Clear data may have left files behind', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await advance(3_000)
+    await click('Clear data')
+    await click('Clear data')
+    await advance(10_000)
+
+    expect(reloadPage).not.toHaveBeenCalled()
+    expect(alert()).toContain('could not be deleted')
   })
 })

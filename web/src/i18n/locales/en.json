@@ -26,10 +26,12 @@
 
   "storage.note.empty": "Your files never leave this device. They are saved in this browser only if you choose to keep them.",
   "storage.note.saved": "Your files never leave this device. Files saved in this browser: <b>{{value}}</b>. The browser may delete them, so keep the originals.",
-  "storage.note.unavailable": "Your files never leave this device. This browser does not allow saving them for your next visit.",
+  "storage.note.earlier": "Your files never leave this device. Files saved in this browser on an earlier visit: <b>{{value}}</b>. The browser may delete them, so keep the originals.",
+  "storage.note.unavailable": "Your files never leave this device. This browser's storage is not available, so they cannot be saved for your next visit.",
   "storage.clear": "Clear data",
   "storage.error.save": "These files could not be saved in this browser. The charts still work, but you will need to choose the files again on your next visit.",
   "storage.error.restore": "The saved files could not be read.",
+  "storage.error.gone": "There are no saved files in this browser any more.",
   "storage.error.clear": "The saved files could not be deleted. Please try again.",
 
   "tabs.tournament": "Tournament Summary",

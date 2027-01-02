@@ -9,9 +9,6 @@
 const DB_NAME = 'pokercraft-local'
 const STORE = 'files'
 
-/** Opening can hang rather than fail in some browsers, and the app must not wait on it forever. */
-const OPEN_TIMEOUT_MS = 3000
-
 interface SavedFile {
   name: string
   data: ArrayBuffer
@@ -20,20 +17,22 @@ interface SavedFile {
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1)
-    const timer = setTimeout(
-      () => reject(new Error('Opening the browser storage timed out')),
-      OPEN_TIMEOUT_MS
-    )
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { autoIncrement: true })
-    request.onsuccess = () => {
-      clearTimeout(timer)
-      resolve(request.result)
-    }
-    request.onerror = () => {
-      clearTimeout(timer)
-      reject(request.error)
-    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
   })
+}
+
+/**
+ * Whether `error` means that this browser does not let the site store anything, as opposed to a
+ * failure that could pass and leave saved files behind.
+ */
+export function isStorageRefused(error: unknown): boolean {
+  if (typeof indexedDB === 'undefined') return true
+  return (
+    error instanceof DOMException &&
+    (error.name === 'SecurityError' || error.name === 'InvalidStateError')
+  )
 }
 
 /** Runs `work` in one transaction: either all of it is stored, or none of it. */

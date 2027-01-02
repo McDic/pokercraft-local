@@ -243,7 +243,12 @@
   transition: all 0.2s;
 }
 
-.clear-data-button:hover {
+.clear-data-button:disabled {
+  opacity: 0.4;
+  cursor: wait;
+}
+
+.clear-data-button:hover:not(:disabled) {
   border-color: #666;
   background: #333;
   color: #fff;
