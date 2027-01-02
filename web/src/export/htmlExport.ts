@@ -11,7 +11,7 @@ import type { Data, Layout } from 'plotly.js'
 import { version as plotlyVersion } from 'plotly.js/package.json'
 import runtimeSource from 'virtual:export-runtime'
 import { getVersionInfo } from '../utils/version'
-import { APP_URL, AUTHOR_URL, REPO_URL } from '../utils/links'
+import { APP_URL, REPO_URL } from '../utils/links'
 import type { Translate, TranslationKey } from '../i18n'
 import type { SituationExport } from './situationPayload'
 import type { DeepDiveExport } from './deepDiveRuntime'
@@ -94,7 +94,6 @@ const THEME_CSS = `
   .export-header h1 a { color: inherit; text-decoration: none; }
   .export-header .meta a, .export-header .credits a { color: #8ab4f8; }
   .export-header .credits { margin: 0.5rem 0; }
-  .export-header .credits a:first-child { color: #fff; font-weight: 600; }
   .chart-tabs .tab { text-decoration: none; }
   .section-title {
     font-size: 1.25rem;
@@ -292,7 +291,6 @@ export function generateExportHTML(
   <div class="export-header">
     <h1>${externalLink(APP_URL, t('export.heading'))}</h1>
     <div class="credits">${[
-      externalLink(AUTHOR_URL, t('export.madeBy')),
       externalLink(APP_URL, t('export.openApp')),
       externalLink(REPO_URL, t('header.github')),
     ].join(' &middot; ')}</div>

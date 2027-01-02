@@ -99,11 +99,10 @@ describe('tabs in the exported page', () => {
     expect(shown()).toEqual(['b-section'])
   })
 
-  it('credits the author and links to the app', () => {
+  it('links to the app and its source', () => {
     openPage(['a'])
     const links = [...document.querySelectorAll('.credits a')].map(a => a.getAttribute('href'))
     expect(links).toEqual([
-      'https://github.com/McDic',
       'https://pokercraft.mcdic.net/',
       'https://github.com/McDic/pokercraft-local',
     ])
