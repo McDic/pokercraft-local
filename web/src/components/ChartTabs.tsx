@@ -66,7 +66,7 @@ export function ChartTabs({
       labelKey: 'tabs.situation',
       enabled: hasHandHistories,
       count: hasHandHistories ? handHistoryCount : null,
-      // Same data requirement as the hand-history tab.
+      // Same data requirement as the stack-and-equity tab.
       disabledTooltipKey: 'tabs.handHistoryDisabledTooltip',
     },
     {

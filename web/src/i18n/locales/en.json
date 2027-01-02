@@ -21,7 +21,7 @@
   "uploader.stat.handHistories": "<b>{{value}}</b> hand histories",
 
   "tabs.tournament": "Tournament Summary",
-  "tabs.handHistory": "Hand History",
+  "tabs.handHistory": "Stack & Equity Analysis",
   "tabs.tournamentDisabledTooltip": "Needs tournament results",
   "tabs.handHistoryDisabledTooltip": "Needs hand history data",
 
@@ -40,7 +40,7 @@
   "errorBoundary.componentStack": "Component stack",
   "errorBoundary.label.app": "the app",
   "errorBoundary.label.tournamentCharts": "tournament charts",
-  "errorBoundary.label.handHistoryCharts": "hand history charts",
+  "errorBoundary.label.handHistoryCharts": "stack and equity charts",
   "errorBoundary.label.situationCharts": "preflop situation charts",
 
   "progress.starting": "Starting...",
@@ -243,7 +243,7 @@
   "export.heading": "Pokercraft Local",
   "export.meta.exportedOn": "Exported on {{timestamp}}",
   "export.section.tournament": "Tournament Summary",
-  "export.section.handHistory": "Hand History",
+  "export.section.handHistory": "Stack & Equity Analysis",
   "export.section.situation": "Preflop Situations",
 
   "tabs.situation": "Preflop Situations",

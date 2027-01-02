@@ -27,7 +27,7 @@ interface TournamentChartsProps {
   bankrollResults: BankrollWorkerResult[]
   /** The bankroll simulation (upstream of `bankrollResults`) is running in the analysis worker. */
   isAnalyzing?: boolean
-  /** Its progress, shown here below the tabs — like the equity progress in the hand-history tab. */
+  /** Its progress, shown here below the tabs — like the equity progress in the stack-and-equity tab. */
   analyzeProgress?: AnalysisProgress | null
 }
 

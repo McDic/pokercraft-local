@@ -27,7 +27,7 @@ The web app has four analysis tabs:
 4. RR by Rank Percentile
 5. Bankroll Analysis with Monte-Carlo Simulation
 
-### Hand History
+### Stack & Equity Analysis
 
 1. All-in Equity Analysis
 2. Chip Histories

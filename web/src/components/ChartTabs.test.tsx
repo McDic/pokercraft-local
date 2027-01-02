@@ -53,7 +53,7 @@ describe('ChartTabs — disabled-tab tooltips', () => {
 
   it('explains the hand-history-dependent tabs when only tournaments are present', () => {
     render(3, 0) // tournaments only
-    expect(tabByLabel('Hand History')!.getAttribute('data-tooltip')).toBe('Needs hand history data')
+    expect(tabByLabel('Stack & Equity Analysis')!.getAttribute('data-tooltip')).toBe('Needs hand history data')
     // The situation tab shares the hand-history requirement.
     expect(tabByLabel('Preflop Situations')!.getAttribute('data-tooltip')).toBe(
       'Needs hand history data'
