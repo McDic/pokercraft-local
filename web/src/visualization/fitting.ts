@@ -2,7 +2,7 @@
  * How a chart adapts to the width it is drawn at.
  *
  * Plotly stretches a chart to its container but never rearranges it. The app (`FittedPlot`) and
- * the exported file (`FigureBlock` in situationRuntime.ts) measure the width; what to do about
+ * the exported file (`FigureBlock` in runtimeDom.ts) measure the width; what to do about
  * it is decided here, once for both.
  */
 

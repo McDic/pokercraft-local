@@ -3,7 +3,7 @@
   "app.subtitle": "Poker Analytics Dashboard",
 
   "header.export": "Export HTML",
-  "header.export.tooltip": "Export the active tab's charts as HTML",
+  "header.export.tooltip": "Export all charts as one HTML file",
   "header.export.tooltipDisabled": "Load data to enable export",
   "header.github": "GitHub",
   "header.language": "Language",
@@ -266,6 +266,8 @@
   "export.title": "Pokercraft Local - Exported Charts",
   "export.heading": "Pokercraft Local",
   "export.meta.exportedOn": "Exported on {{timestamp}}",
+  "export.openApp": "Analyze your own games",
+  "export.sections": "Sections",
   "export.section.tournament": "Tournament Summary",
   "export.section.handHistory": "Stack & Equity Analysis",
   "export.section.situation": "Preflop Situations",

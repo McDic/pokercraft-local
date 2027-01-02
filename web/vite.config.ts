@@ -25,8 +25,8 @@ function getGitTimestamp(): number {
 }
 
 /**
- * Bundles `src/export/situationRuntime.ts` and hands it to the app as a **string**, under the
- * import id `virtual:situation-runtime`.
+ * Bundles `src/export/exportRuntime.ts` and hands it to the app as a **string**, under the
+ * import id `virtual:export-runtime`.
  *
  * The exported HTML file has working filter dropdowns, so it has to carry real code — and the
  * only honest way to give it the app's aggregation is to give it *the app's aggregation*,
@@ -44,13 +44,13 @@ function getGitTimestamp(): number {
  * this repo. The failure would land on `vite.config.ts` itself, so nothing would build,
  * including the Pages deploy.
  */
-function situationRuntimePlugin(): Plugin {
-  const ID = 'virtual:situation-runtime'
+function exportRuntimePlugin(): Plugin {
+  const ID = 'virtual:export-runtime'
   const RESOLVED = '\0' + ID
-  const entry = fileURLToPath(new URL('./src/export/situationRuntime.ts', import.meta.url))
+  const entry = fileURLToPath(new URL('./src/export/exportRuntime.ts', import.meta.url))
 
   return {
-    name: 'pokercraft:situation-runtime',
+    name: 'pokercraft:export-runtime',
     resolveId(id: string) {
       return id === ID ? RESOLVED : null
     },
@@ -60,7 +60,7 @@ function situationRuntimePlugin(): Plugin {
       const bundle = await rolldown({ input: entry, logLevel: 'warn' })
       const { output } = await bundle.generate({
         format: 'iife',
-        name: 'PokercraftSituation',
+        name: 'PokercraftExport',
         minify: true,
       })
       // *Every* module the runtime pulls in, not just the entry — the aggregation itself lives
@@ -84,7 +84,7 @@ function situationRuntimePlugin(): Plugin {
       for (const forbidden of ['import.meta', '__GIT_']) {
         if (code.includes(forbidden)) {
           throw new Error(
-            `situationRuntime bundle contains ${forbidden}, which only breaks inside the ` +
+            `exportRuntime bundle contains ${forbidden}, which only breaks inside the ` +
               `exported HTML. Keep the runtime's imports free of Vite-specific globals.`
           )
         }
@@ -97,7 +97,7 @@ function situationRuntimePlugin(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), situationRuntimePlugin()],
+  plugins: [react(), exportRuntimePlugin()],
   define: {
     __GIT_HASH__: JSON.stringify(getGitHash()),
     __GIT_TIMESTAMP__: getGitTimestamp(),
@@ -117,8 +117,8 @@ export default defineConfig({
     environment: 'jsdom',
     // Initializes i18next once, so components calling useTranslation() have it.
     setupFiles: ['./src/test/setup.ts'],
-    // Vitest blanks CSS files unless told not to, and this one is inlined into the export.
-    css: { include: /controlThread\.css/ },
+    // Vitest blanks CSS files unless told not to, and these are inlined into the export.
+    css: { include: /(chartTabs|controlThread|deepDiveTable)\.css/ },
   },
   // WASM support will be added here when we integrate the Rust WASM module
 })

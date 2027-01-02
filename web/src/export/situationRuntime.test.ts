@@ -348,3 +348,17 @@ describe('mount', () => {
     expect(root.textContent).toContain('시작 스택')
   })
 })
+
+describe('without Plotly', () => {
+  it('keeps the filters working, down to a chart with nothing left to draw', () => {
+    delete (window as unknown as { Plotly?: unknown }).Plotly
+    const root = document.createElement('div')
+    // Six hands per row, far below the largest minimum sample.
+    mount(root, payload(corpus().filter((_, i) => i % 25 === 0)))
+    const minSample = selects(root)[3]
+    pick(minSample, '10')
+    pick(minSample, '300')
+    expect(root.textContent).toContain(strings['chart.situation.empty'])
+    expect(root.textContent).toContain(strings['chart.handClass.empty'])
+  })
+})

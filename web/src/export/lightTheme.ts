@@ -1,7 +1,7 @@
 /**
  * The exported file paints its charts on white, and the app paints them on dark.
  *
- * Shared by the static export path and the interactive situation runtime, which draw into the
+ * Shared by the static export path and the live sections (runtimeDom.ts), which draw into the
  * same white chart containers. Two copies would drift, and the drift would be invisible: a
  * chart that is subtly the wrong colour still looks like a chart.
  */

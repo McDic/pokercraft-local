@@ -97,6 +97,36 @@ describe('generateExportHTML', () => {
     expect(html).toContain('"gridcolor":"#ddd"')
   })
 
+  it('mounts Deep Dive with the table styles it needs', () => {
+    const html = generateExportHTML(
+      [
+        section({
+          titleKey: 'export.section.deepDive',
+          prefix: 'deep-dive',
+          charts: [],
+          deepDive: {
+            finalTable: {
+              title: '',
+              caption: [],
+              view: {
+                columns: [],
+                rows: [{ id: 1, cells: [{ text: '</script><img src=x>', sortBy: 1 }] }],
+              },
+              sort: { column: 0, dir: 'desc' },
+            },
+          },
+        }),
+      ],
+      identityT,
+      'en'
+    )
+
+    expect(html).toContain('<div id="deep-dive-app"></div>')
+    expect(html).toContain('PokercraftExport.mountDeepDive(')
+    expect(html).toContain('.deep-dive-table {')
+    expect(html).not.toContain('<img src=x')
+  })
+
   it('omits a section with no charts', () => {
     const html = generateExportHTML(
       [section(), section({ titleKey: 'export.section.handHistory', prefix: 'hand', charts: [] })],
@@ -150,11 +180,11 @@ describe('generateExportHTML', () => {
       const html = generateExportHTML([live()], identityT, 'en')
 
       expect(html).toContain('<div id="situation-app"></div>')
-      expect(html).toContain('PokercraftSituation.mount(')
+      expect(html).toContain('PokercraftExport.mountSituation(')
       // And so are the lines that tie each row of controls to its charts.
       expect(html).toContain('.control-children {')
       // The bundle really is in there, not just the call that needs it.
-      expect(html).toContain('var PokercraftSituation')
+      expect(html).toContain('var PokercraftExport')
       // A live section draws itself; a static `Plotly.newPlot` would be a second, stale copy.
       expect(html).not.toContain('Plotly.newPlot(')
     })
@@ -163,7 +193,7 @@ describe('generateExportHTML', () => {
       // It is ~13KB of dead weight in a tournament export, which has no filters to drive.
       const html = generateExportHTML([section()], identityT, 'en')
 
-      expect(html).not.toContain('PokercraftSituation')
+      expect(html).not.toContain('PokercraftExport')
     })
 
     it('still draws the static sections beside it', () => {
@@ -174,7 +204,7 @@ describe('generateExportHTML', () => {
       )
 
       expect(html).toContain('Plotly.newPlot(')
-      expect(html).toContain('PokercraftSituation.mount(')
+      expect(html).toContain('PokercraftExport.mountSituation(')
       expect(html).toContain('id="tournament-0"')
       expect(html).toContain('<div id="situation-app"></div>')
     })

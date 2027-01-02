@@ -5,6 +5,7 @@
 import { useTranslation } from 'react-i18next'
 import { getVersionInfo } from '../utils/version'
 import { LANGUAGES } from '../i18n'
+import { REPO_URL } from '../utils/links'
 
 interface HeaderProps {
   onExport?: () => void
@@ -42,7 +43,7 @@ export function Header({ onExport }: HeaderProps) {
           {t('header.export')}
         </button>
         <a
-          href="https://github.com/McDic/pokercraft-local"
+          href={REPO_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="github-link"
