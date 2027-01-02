@@ -29,7 +29,7 @@
 import type { Translate } from '../i18n'
 import type { PreflopSituation } from '../analysis/preflopSituation'
 import type { Figure, Fitting } from '../visualization/fitting'
-import { DELTA_FITTING, USAGE_FITTING, keepLabelsOnTap } from '../visualization/fitting'
+import { DELTA_FITTING, USAGE_FITTING, keepLabelsOnTap, watchWidth } from '../visualization/fitting'
 import { getSituationLedgerData } from '../visualization/handHistory/situationLedger'
 import type { HandClassScope } from '../visualization/handHistory/handClassProfit'
 import { getHandClassProfitData } from '../visualization/handHistory/handClassProfit'
@@ -198,15 +198,10 @@ class FigureBlock<F extends Figure & { caption: string[] }> {
     keepLabelsOnTap(this.container)
     this.root.append(this.caption, this.empty, this.container)
 
-    if (typeof ResizeObserver === 'undefined') return
-    new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width
-      // Zero means hidden, which is what a failed draw does to its own container. Redrawing
-      // for that could fail, hide and redraw forever.
-      if (width === 0 || width === this.width) return
+    watchWidth(this.plot, width => {
       this.width = width
       this.draw()
-    }).observe(this.plot)
+    })
   }
 
   /** Put controls between the caption and the figure. */

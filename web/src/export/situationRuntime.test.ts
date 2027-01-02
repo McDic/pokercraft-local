@@ -23,7 +23,7 @@ import { getSituationLedgerData } from '../visualization/handHistory/situationLe
 import { getHandClassProfitData, DEFAULT_SCOPE } from '../visualization/handHistory/handClassProfit'
 import { getHandUsageData, tallyHandUsage } from '../visualization/handHistory/handUsage'
 import { DEFAULT_FILTERS } from '../visualization/handHistory/situationFilters'
-import { DELTA_FITTING, USAGE_FITTING } from '../visualization/fitting'
+import { DELTA_FITTING, SETTLE_MS, USAGE_FITTING } from '../visualization/fitting'
 import { exportableSituations } from './situationPayload'
 import { makeTranslator, mount } from './situationRuntime'
 import type { SituationExport } from './situationPayload'
@@ -264,7 +264,11 @@ describe('mount', () => {
 
   it('rearranges every chart when narrow, and ignores being hidden', () => {
     const observers: Array<(width: number) => void> = []
-    const resize = (width: number) => observers.forEach(tell => tell(width))
+    const resize = (width: number) => {
+      observers.forEach(tell => tell(width))
+      vi.advanceTimersByTime(SETTLE_MS)
+    }
+    vi.useFakeTimers()
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -302,6 +306,7 @@ describe('mount', () => {
       expect(heights()).toEqual(wide)
     } finally {
       vi.unstubAllGlobals()
+      vi.useRealTimers()
     }
   })
 

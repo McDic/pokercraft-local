@@ -245,6 +245,9 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
     }, [handHistories, hasHands])
 
     const hasFailed = failedFor === handHistories
+    // After a failure there is nothing to show or export: the charts of an earlier upload would
+    // pass for charts of everything loaded.
+    const shown = hasFailed ? null : built
     const isComputing = hasHands && !hasFailed && built?.from !== handHistories
     // Progress left over from an earlier upload says nothing about this one.
     const done = progress.of === handHistories ? progress.done : 0
@@ -287,10 +290,10 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
 
     useImperativeHandle(ref, () => ({
       getExportPayload(): SituationExport | null {
-        if (built === null || usageTallies === null) return null
+        if (shown === null || usageTallies === null) return null
 
         return {
-          rows: exportableSituations(built.classification.situations),
+          rows: exportableSituations(shown.classification.situations),
           usage: usageTallies,
           usagePosition,
           // Whatever is on screen right now: the file opens showing the chart you exported,
@@ -305,7 +308,7 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
             ...(en as Record<string, string>),
             ...(i18n.getResourceBundle(i18n.resolvedLanguage ?? 'en', 'translation') ?? {}),
           },
-          droppedHands: built.classification.droppedHands,
+          droppedHands: shown.classification.droppedHands,
         }
       },
       isComputing() {
@@ -339,7 +342,7 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
           </div>
         )}
 
-        {usage && (
+        {shown && usage && (
           <section className="chart-section">
             <ChartCaption lines={usage.caption} />
             <ButtonBar
@@ -352,7 +355,7 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
         )}
 
         {/* Not before there are charts: controls with nothing under them look broken. */}
-        {ledger && handClass && (
+        {shown && ledger && handClass && (
           <ControlThread
             label={t('chart.situation.group')}
             bar={<ControlBar controls={FILTER_CONTROLS} state={filters} onChange={setFilters} />}

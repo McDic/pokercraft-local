@@ -69,3 +69,15 @@ it('says so when classifying fails, and recovers on the next upload', async () =
   expect(container.querySelector('[role=alert]')).toBeNull()
   expect(controlOutline(container)).toEqual(EXPECTED_OUTLINE)
 })
+
+it('does not pass off the charts of an earlier upload after a failure', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  await show([makeHandHistory('h1')])
+  expect(ref.current!.getExportPayload()).not.toBeNull()
+
+  vi.mocked(classifyHandHistories).mockRejectedValueOnce(new Error('broken hand'))
+  await show([makeHandHistory('h1'), makeHandHistory('h2')])
+  expect(container.querySelector('[role=alert]')).not.toBeNull()
+  expect(container.querySelector('select')).toBeNull()
+  expect(ref.current!.getExportPayload()).toBeNull()
+})

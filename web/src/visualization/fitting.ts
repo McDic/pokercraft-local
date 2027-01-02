@@ -37,6 +37,39 @@ export const USAGE_FITTING: Fitting<HandUsageFigure> = {
   isNarrow: shouldStackGrids,
 }
 
+/** How long a width has to hold before a chart is redrawn for it. */
+export const SETTLE_MS = 100
+
+/**
+ * Call `onWidth` with the width of `el`: at once the first time, and then whenever a new width
+ * has settled. Redrawing at every step of a window being dragged would freeze the page.
+ *
+ * A width of zero is ignored. It means that `el` is hidden, by its tab or by a failed draw, and
+ * keeping the last real width avoids a needless redraw when it is shown again.
+ */
+export function watchWidth(el: HTMLElement, onWidth: (width: number) => void): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => {}
+  let reported = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const observer = new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width
+    if (width === 0) return
+    clearTimeout(timer)
+    if (width === reported) return
+    const report = () => {
+      reported = width
+      onWidth(width)
+    }
+    if (reported === 0) report()
+    else timer = setTimeout(report, SETTLE_MS)
+  })
+  observer.observe(el)
+  return () => {
+    clearTimeout(timer)
+    observer.disconnect()
+  }
+}
+
 /**
  * Keep a tapped point's label on screen, in every plot inside `box`.
  *
