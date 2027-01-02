@@ -14,9 +14,13 @@ const section = (prefix: string): ExportSection => ({
 
 let onHashChange: EventListener | undefined
 
-function openPage(prefixes: string[], hash = ''): void {
+function openPage(sections: Array<string | ExportSection>, hash = ''): void {
   history.replaceState(null, '', `#${hash}`)
-  const html = generateExportHTML(prefixes.map(section), identityT, 'en')
+  const html = generateExportHTML(
+    sections.map(s => (typeof s === 'string' ? section(s) : s)),
+    identityT,
+    'en'
+  )
   const page = new DOMParser().parseFromString(html, 'text/html')
   document.body.innerHTML = page.body.innerHTML
 
@@ -44,10 +48,11 @@ function goTo(hash: string): void {
 const shown = () =>
   [...document.querySelectorAll<HTMLElement>('[id$="-section"]')].filter(s => !s.hidden).map(s => s.id)
 const current = () =>
-  [...document.querySelectorAll('.tab[aria-current]')].map(tab => tab.getAttribute('href'))
+  [...document.querySelectorAll('.tab.active[aria-current]')].map(tab => tab.getAttribute('href'))
 const drawn = () => newPlot.mock.calls.map(([id]) => id)
 
 beforeEach(() => {
+  vi.restoreAllMocks()
   newPlot.mockReset().mockResolvedValue(undefined)
   vi.stubGlobal('Plotly', { newPlot })
 })
@@ -97,6 +102,24 @@ describe('tabs in the exported page', () => {
     expect(document.getElementById('a-0')!.textContent).toContain('boom')
     goTo('b')
     expect(shown()).toEqual(['b-section'])
+  })
+
+  it('says so when a chart fails later, or a live section cannot start', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    newPlot.mockRejectedValueOnce(new Error('late'))
+    vi.stubGlobal('PokercraftExport', {
+      mountDeepDive: () => {
+        throw new Error('broken')
+      },
+    })
+    openPage([section('a'), { ...section('live'), charts: [], deepDive: {} }])
+    await vi.waitFor(() => expect(document.getElementById('a-0')!.textContent).toContain('late'))
+    goTo('live')
+    expect(document.getElementById('live-app')!.textContent).toContain('broken')
+  })
+
+  it('carries the styles of the tab bar', () => {
+    expect(generateExportHTML([section('a')], identityT, 'en')).toContain('.chart-tabs .tab.active {')
   })
 
   it('links to the app and its source', () => {

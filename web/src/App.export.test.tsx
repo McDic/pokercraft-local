@@ -4,7 +4,7 @@ import { act, useImperativeHandle, type Ref } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { generateExportHTML } from './export/htmlExport'
+import { downloadHTML, generateExportHTML } from './export/htmlExport'
 
 const tabs = vi.hoisted(() => ({
   tournament: [] as unknown[],
@@ -96,6 +96,9 @@ describe('the export button', () => {
   it('exports every tab at once, whichever is open', () => {
     click('Export HTML')
     expect(exported()).toEqual([['tournament', 'stack-equity', 'preflop-situations', 'deep-dive']])
+    expect(vi.mocked(downloadHTML).mock.lastCall![1]).toMatch(
+      /^pokercraft-local-\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.html$/
+    )
   })
 
   it('leaves out tabs with nothing to export', () => {

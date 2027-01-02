@@ -1,7 +1,6 @@
 import type { Translate } from '../i18n'
 import { REPO_URL } from './links'
 
-
 export interface VersionInfo {
   text: string
   url: string | null

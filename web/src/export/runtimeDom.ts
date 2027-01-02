@@ -8,12 +8,12 @@ import { keepLabelsOnTap, watchWidth } from '../visualization/fitting'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 import { toLightLayout } from './lightTheme'
 
-/** Loaded from the CDN by the exported page, before this script runs. */
+/** Loaded from the CDN by the exported page, before this script runs, unless that failed. */
 interface Plotly {
   react: (el: HTMLElement, data: unknown[], layout: unknown, config: unknown) => Promise<unknown>
   purge: (el: HTMLElement) => void
 }
-declare const window: { Plotly: Plotly } & Window
+declare const window: { Plotly?: Plotly } & Window
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -80,7 +80,7 @@ export class FigureBlock<F extends Figure & { caption: string[] }> {
     this.container.style.display = hasRows ? '' : 'none'
 
     if (!hasRows) {
-      if (this.drawn) window.Plotly.purge(this.plot)
+      window.Plotly?.purge(this.plot)
       this.drawn = null
       return
     }
@@ -108,8 +108,8 @@ export class FigureBlock<F extends Figure & { caption: string[] }> {
     }
     // Both ways of failing: if Plotly never loaded, this throws instead of rejecting.
     try {
-      if (rearranged) window.Plotly.purge(this.plot)
-      window.Plotly.react(
+      if (rearranged) window.Plotly!.purge(this.plot)
+      window.Plotly!.react(
         this.plot,
         fitted.traces,
         toLightLayout(fitted.layout),

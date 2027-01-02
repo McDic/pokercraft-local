@@ -305,7 +305,7 @@ export function generateExportHTML(
   }
   ${present
     .map(
-      s => `<div id="${s.prefix}-section" hidden>
+      s => `<div id="${s.prefix}-section" role="region" aria-label="${escapeHtml(t(s.titleKey))}" hidden>
       ${present.length > 1 ? '' : `<h2 class="section-title">${escapeHtml(t(s.titleKey))}</h2>`}
       ${liveMount(s) ? `<div id="${s.prefix}-app"></div>` : buildChartDivs(s.charts, s.prefix)}
     </div>`

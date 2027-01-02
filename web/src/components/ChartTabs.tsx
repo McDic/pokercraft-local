@@ -2,7 +2,7 @@
  * Tab navigation for chart sections.
  *
  * A tab is disabled until the data it needs is loaded, and carries a hover tooltip (a CSS
- * `::after`, see App.css) saying which data is missing — a native `title` does not reliably show
+ * `::after`, see chartTabs.css) saying which data is missing — a native `title` does not reliably show
  * on a disabled <button>.
  */
 
