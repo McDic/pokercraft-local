@@ -102,6 +102,10 @@ const THEME_CSS = `
     margin-bottom: 1.5rem;
     overflow: hidden;
   }
+  @media (max-width: 768px) {
+    body { padding: 1rem; }
+    .chart-container { padding: 0.5rem; }
+  }
   .situation-filters {
     display: flex;
     flex-wrap: wrap;

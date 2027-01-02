@@ -18,7 +18,9 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FittedPlot } from './FittedPlot'
 import Plot from './plot'
+import { DELTA_FITTING } from '../visualization/fitting'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 import type { TournamentSummary, HandHistory } from '../types'
 import type { TranslationKey } from '../i18n'
@@ -208,13 +210,7 @@ export function DeepDiveCharts({ tournaments, handHistories }: DeepDiveChartsPro
               {t('deepDive.lateReg.skipped', { n: lateReg.skippedMismatch })}
             </p>
           )}
-          <Plot
-            data={lateRegFigure.traces}
-            layout={{ ...lateRegFigure.layout, autosize: true }}
-            useResizeHandler
-            style={{ width: '100%', height: `${lateRegFigure.layout.height ?? 460}px` }}
-            config={PLOT_CONFIG}
-          />
+          <FittedPlot figure={lateRegFigure} fitting={DELTA_FITTING} />
           {lateRegHeatmap && (
             <div className="chart-subfigure">
               {lateRegHeatmap.caption.map(line => (

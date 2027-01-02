@@ -17,6 +17,10 @@ describe('PLOT_CONFIG', () => {
     expect(PLOT_CONFIG.showSendToCloud).toBe(false)
   })
 
+  it('offers no tool that would take finger scrolling away', () => {
+    expect(PLOT_CONFIG.modeBarButtonsToRemove).toEqual(['select2d', 'lasso2d'])
+  })
+
   it('is the config every <Plot> in the app is drawn with', () => {
     const plots = sources.flatMap(([file, src]) =>
       [...src.matchAll(/<Plot\b[^>]*?\bconfig=\{([^}]*)\}/g)].map((m) => [file, m[1]])

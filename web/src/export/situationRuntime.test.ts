@@ -21,8 +21,9 @@ import { EXPECTED_OUTLINE, controlOutline } from '../test/controlOutline'
 import type { PreflopSituation } from '../analysis/preflopSituation'
 import { getSituationLedgerData } from '../visualization/handHistory/situationLedger'
 import { getHandClassProfitData, DEFAULT_SCOPE } from '../visualization/handHistory/handClassProfit'
-import { getHandUsageData, stackGrids, tallyHandUsage } from '../visualization/handHistory/handUsage'
+import { getHandUsageData, tallyHandUsage } from '../visualization/handHistory/handUsage'
 import { DEFAULT_FILTERS } from '../visualization/handHistory/situationFilters'
+import { DELTA_FITTING, SETTLE_MS, USAGE_FITTING } from '../visualization/fitting'
 import { exportableSituations } from './situationPayload'
 import { makeTranslator, mount } from './situationRuntime'
 import type { SituationExport } from './situationPayload'
@@ -261,13 +262,18 @@ describe('mount', () => {
     )
   })
 
-  it('stacks the usage grids when narrow, and ignores being hidden', () => {
-    let resize: (width: number) => void = () => {}
+  it('rearranges every chart when narrow, and ignores being hidden', () => {
+    const observers: Array<(width: number) => void> = []
+    const resize = (width: number) => {
+      observers.forEach(tell => tell(width))
+      vi.advanceTimersByTime(SETTLE_MS)
+    }
+    vi.useFakeTimers()
     vi.stubGlobal(
       'ResizeObserver',
       class {
         constructor(callback: (entries: unknown[]) => void) {
-          resize = width => callback([{ contentRect: { width } }])
+          observers.push(width => callback([{ contentRect: { width } }]))
         }
         observe() {}
       }
@@ -275,25 +281,32 @@ describe('mount', () => {
     try {
       const situations = corpus()
       mount(document.createElement('div'), payload(situations))
-      const figure = getHandUsageData(tallyHandUsage(situations), null, makeTranslator(strings))
-      const sideBySide = drawn[0].layout.height
+      const t = makeTranslator(strings)
+      const usage = getHandUsageData(tallyHandUsage(situations), null, t)
+      const ledger = getSituationLedgerData(situations, DEFAULT_FILTERS, t)
+      const heights = () => drawn.map(d => d.layout.height)
+      const wide = heights()
       drawn = []
 
       resize(1300) // wide: Plotly resizes itself
       expect(drawn).toHaveLength(0)
 
       resize(340)
-      expect(drawn).toHaveLength(1)
-      expect(drawn[0].layout.height).toBe(stackGrids(figure, 340).layout.height)
+      expect(drawn).toHaveLength(3)
+      expect(heights().slice(0, 2)).toEqual([
+        USAGE_FITTING.fit(usage, 340).layout.height,
+        DELTA_FITTING.fit(ledger, 340).layout.height,
+      ])
 
       resize(0) // hidden, as a failed draw leaves it
-      expect(drawn).toHaveLength(1)
+      expect(drawn).toHaveLength(3)
 
+      drawn = []
       resize(1300)
-      expect(drawn).toHaveLength(2)
-      expect(drawn[1].layout.height).toBe(sideBySide)
+      expect(heights()).toEqual(wide)
     } finally {
       vi.unstubAllGlobals()
+      vi.useRealTimers()
     }
   })
 

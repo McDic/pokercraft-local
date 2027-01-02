@@ -27,8 +27,9 @@
  * would be a lie told quietly.
  */
 
-import type { Data, Layout } from 'plotly.js'
+import type { Data, Layout, LayoutAxis } from 'plotly.js'
 import type { Translate, TranslationKey } from '../../i18n'
+import { displayWidth, legendHeight, textWidth } from '../textFit'
 
 export interface DeltaFigure {
   traces: Data[]
@@ -71,65 +72,6 @@ export interface DeltaRow {
 }
 
 /**
- * How wide a string renders, in units of one Latin character.
- *
- * A budget counted in `String.length` is a budget in the wrong unit the moment the text is
- * not English. CJK glyphs are *full-width* — a Hangul syllable occupies about two Latin
- * characters — so 64 characters of Korean is roughly 128 characters of English, and the
- * hover text it wraps to is twice as wide as the budget claims. That is precisely the bug
- * `wrap` exists to prevent, re-created by the act of translating.
- *
- * The wide ranges are the East Asian Wide and Fullwidth blocks: Hangul syllables and the
- * leading jamo, the compatibility jamo, kana, the CJK ideographs, and fullwidth punctuation.
- * `Δ`, `±` and `·` are ambiguous-width and counted as one, which is what they render as in the
- * sans-serif Plotly draws hover text in.
- *
- * ## Combining jamo are zero, not two
- *
- * A Hangul syllable can arrive *decomposed* — `오` as ᄋ + ᅩ rather than as one code point.
- * That happens for reasons that have nothing to do with the language (macOS filenames and some
- * IMEs emit NFD), so it is a property of where a string came from, not of Korean. The medial
- * and final jamo are **combining**: they render *into* the preceding syllable block rather than
- * beside it, so `오` occupies two columns whether it is one code point or two. Counting each
- * jamo as full-width would measure that syllable at four and wrap the line half as wide as it
- * should be — the same bug as `String.length`, from the other direction.
- */
-function isCombiningJamo(codePoint: number): boolean {
-  return (
-    (codePoint >= 0x1160 && codePoint <= 0x11ff) || // jamo medial and final
-    (codePoint >= 0xd7b0 && codePoint <= 0xd7ff) // jamo extended-B (medial, final)
-  )
-}
-
-function isFullWidth(codePoint: number): boolean {
-  return (
-    (codePoint >= 0x1100 && codePoint <= 0x115f) || // Hangul jamo initial
-    (codePoint >= 0x2e80 && codePoint <= 0x303e) || // CJK radicals, symbols, punctuation
-    (codePoint >= 0x3041 && codePoint <= 0x33ff) || // kana, compatibility jamo, CJK compat
-    (codePoint >= 0x3400 && codePoint <= 0x4dbf) || // CJK extension A
-    (codePoint >= 0x4e00 && codePoint <= 0x9fff) || // CJK unified ideographs
-    (codePoint >= 0xa960 && codePoint <= 0xa97f) || // Hangul jamo extended-A (initial)
-    (codePoint >= 0xac00 && codePoint <= 0xd7a3) || // Hangul syllables
-    (codePoint >= 0xf900 && codePoint <= 0xfaff) || // CJK compatibility ideographs
-    (codePoint >= 0xfe30 && codePoint <= 0xfe6f) || // CJK compatibility forms
-    (codePoint >= 0xff00 && codePoint <= 0xff60) || // fullwidth forms
-    (codePoint >= 0xffe0 && codePoint <= 0xffe6)
-  )
-}
-
-export function displayWidth(text: string): number {
-  let width = 0
-  // Iterating the string yields code points, not UTF-16 units, so an astral character
-  // counts once rather than twice for being a surrogate pair.
-  for (const char of text) {
-    const codePoint = char.codePointAt(0)!
-    if (isCombiningJamo(codePoint)) continue
-    width += isFullWidth(codePoint) ? 2 : 1
-  }
-  return width
-}
-
-/**
  * Break a line at word boundaries, because Plotly will not.
  *
  * Hover text is broken **only** on an explicit `<br>` — there is no width-based wrapping and
@@ -143,16 +85,18 @@ export function displayWidth(text: string): number {
  *
  * The budget is in rendered width, not characters — see `displayWidth`. Korean splits on
  * spaces the same way English does (they fall between 어절), so the word-boundary rule itself
- * carries over unchanged; only the ruler had to be fixed.
+ * carries over unchanged; only the ruler had to be fixed. Text outside a tooltip has to fit a
+ * number of pixels instead, and passes its own ruler as `measure`.
  */
-function wrap(text: string, width = 64): string {
+function wrap(text: string, width = 64, measure = displayWidth): string {
+  const space = measure(' ')
   const lines: string[] = []
   let line = ''
   let lineWidth = 0
 
   for (const word of text.split(' ')) {
-    const wordWidth = displayWidth(word)
-    if (line && lineWidth + 1 + wordWidth > width) {
+    const wordWidth = measure(word)
+    if (line && lineWidth + space + wordWidth > width) {
       lines.push(line)
       line = word
       lineWidth = wordWidth
@@ -160,7 +104,7 @@ function wrap(text: string, width = 64): string {
       // Both branches test `line`, not `lineWidth`: "is there already a word on this line", so
       // "do we need a space". They agree today only because every non-empty word has width ≥ 1,
       // which is a coincidence of the data and not the question being asked.
-      lineWidth = line ? lineWidth + 1 + wordWidth : wordWidth
+      lineWidth = line ? lineWidth + space + wordWidth : wordWidth
       line = line ? `${line} ${word}` : word
     }
   }
@@ -378,4 +322,93 @@ export function buildDeltaFigure(
   }
 
   return { traces, layout, caption }
+}
+
+/** Below this plot width, labels beside the rows leave too little room for the panels. */
+const LABELS_ABOVE_BELOW_PX = 700
+
+/** Whether a plot this wide gets `fitDeltaFigure`'s narrow layout. Zero means not on screen. */
+export function isDeltaFigureNarrow(width: number): boolean {
+  return width > 0 && width < LABELS_ABOVE_BELOW_PX
+}
+
+/**
+ * The figure as it should be drawn in a plot `width` pixels wide.
+ *
+ * Returned as it is where there is room. Otherwise each row's label moves from beside the row
+ * to above it, which gives the panels the full width, and the title and axis titles wrap.
+ */
+export function fitDeltaFigure(figure: DeltaFigure, width: number): DeltaFigure {
+  if (!isDeltaFigureNarrow(width)) return figure
+
+  const { layout } = figure
+  const labels = (layout.yaxis?.ticktext ?? []) as string[]
+  const side = 12
+  const plotWidth = width - 2 * side
+  const meanPanel: [number, number] = [0, 0.6]
+  const totalPanel: [number, number] = [0.68, 1]
+
+  const wrapToPixels = (text: string | undefined, pixels: number, fontSize: number) =>
+    wrap(text ?? '', pixels, part => textWidth(part, fontSize))
+  const title = wrapToPixels(layout.title?.text, plotWidth, 15)
+  const axisTitle = (axis: Partial<LayoutAxis> | undefined, [from, to]: number[]) => ({
+    ...axis?.title,
+    text: wrapToPixels(axis?.title?.text, (to - from) * plotWidth, 12),
+    font: { size: 12 },
+  })
+
+  const rowHeight = 46
+  const marginTop = title ? 40 + 20 * title.split('<br>').length : 20
+  const legendTop = 85 // clears the tick labels and a wrapped axis title
+  const marginBottom = legendTop + legendHeight(figure.traces, plotWidth) + 10
+  // Row 0 needs room above it for its label; the last row needs none below.
+  const range: [number, number] = [labels.length - 0.5, -0.8]
+  const plotHeight = (range[0] - range[1]) * rowHeight
+
+  return {
+    ...figure,
+    // Thinner bars, clear of the label above.
+    traces: figure.traces.map(trace =>
+      trace.type === 'bar' ? ({ ...trace, width: 0.3 } as Data) : trace
+    ),
+    layout: {
+      ...layout,
+      // No zooming: a chart this size fills a phone, and a finger on it has to scroll the page.
+      dragmode: false,
+      title: { ...layout.title, text: title, font: { size: 15 } },
+      height: plotHeight + marginTop + marginBottom,
+      margin: { l: side, r: side, t: marginTop, b: marginBottom },
+      legend: { ...layout.legend, y: -legendTop / plotHeight },
+      xaxis: {
+        ...layout.xaxis,
+        domain: meanPanel,
+        title: axisTitle(layout.xaxis, meanPanel),
+        nticks: 5,
+        fixedrange: true,
+      },
+      xaxis2: {
+        ...layout.xaxis2,
+        domain: totalPanel,
+        title: axisTitle(layout.xaxis2, totalPanel),
+        nticks: 4,
+        fixedrange: true,
+      },
+      yaxis: { ...layout.yaxis, showticklabels: false, zeroline: false, autorange: false, range },
+      annotations: labels.map((text, i) => ({
+        text,
+        xref: 'paper',
+        x: 0,
+        xanchor: 'left',
+        yref: 'y',
+        y: i,
+        yanchor: 'bottom',
+        yshift: 7,
+        showarrow: false,
+        font: { size: 12 },
+        // Or the zero line and the grid would run through the text.
+        bgcolor: '#fff',
+        borderpad: 0,
+      })),
+    },
+  }
 }

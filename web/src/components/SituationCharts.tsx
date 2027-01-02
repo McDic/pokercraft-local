@@ -24,6 +24,7 @@
 
 import {
   Children,
+  memo,
   useState,
   useEffect,
   useMemo,
@@ -32,10 +33,9 @@ import {
   type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import Plot from './plot'
 import { ChartCaption } from './ChartCaption'
-import { HandUsagePlot } from './HandUsagePlot'
-import { PLOT_CONFIG } from '../visualization/plotConfig'
+import { FittedPlot } from './FittedPlot'
+import { DELTA_FITTING, USAGE_FITTING } from '../visualization/fitting'
 import type { HandHistory } from '../types'
 import type { Classification } from '../analysis/preflopSituation'
 import { classifyHandHistories } from '../analysis/preflopSituation'
@@ -47,6 +47,7 @@ import {
   SCOPE_CONTROLS,
   USAGE_POSITION_CONTROL,
 } from '../visualization/handHistory/situationControls'
+import type { HandUsageFigure } from '../visualization/handHistory/handUsage'
 import { getHandUsageData, tallyHandUsage } from '../visualization/handHistory/handUsage'
 import type { DeltaFigure } from '../visualization/handHistory/deltaFigure'
 import { getSituationLedgerData } from '../visualization/handHistory/situationLedger'
@@ -118,9 +119,18 @@ function ControlBar<S>({
  * The DOM half is `renderThread` in `export/situationRuntime.ts`; the look of both is in
  * controlThread.css.
  */
-function ControlThread({ bar, children }: { bar: ReactNode; children: ReactNode }) {
+function ControlThread({
+  label,
+  bar,
+  children,
+}: {
+  /** For screen readers, which cannot see the line. */
+  label: string
+  bar: ReactNode
+  children: ReactNode
+}) {
   return (
-    <div className="control-thread">
+    <div className="control-thread" role="group" aria-label={label}>
       {bar}
       <div className="control-children">
         {Children.map(children, child => child && <div className="control-child">{child}</div>)}
@@ -162,8 +172,17 @@ function ButtonBar<S>({
  * It renders even when there are no rows, which is the whole point: the caption is where
  * the counts live, and "you have squeezed from UTG six times, all below the threshold" is
  * exactly what an empty chart needs to say and cannot say from an empty state alone.
+ *
+ * Memoized, because progress on a second upload re-renders the page many times over the charts
+ * of the first.
  */
-function Figure({ figure, emptyMessage }: { figure: DeltaFigure; emptyMessage: string }) {
+const Figure = memo(function Figure({
+  figure,
+  emptyMessage,
+}: {
+  figure: DeltaFigure
+  emptyMessage: string
+}) {
   return (
     <section className="chart-section">
       {/* Keyed by position, not by text: the lines are a fixed, ordered list, and two
@@ -174,19 +193,18 @@ function Figure({ figure, emptyMessage }: { figure: DeltaFigure; emptyMessage: s
         </p>
       ))}
       {figure.traces.length > 0 ? (
-        <Plot
-          data={figure.traces}
-          layout={{ ...figure.layout, autosize: true }}
-          useResizeHandler
-          style={{ width: '100%', height: `${figure.layout.height ?? 600}px` }}
-          config={PLOT_CONFIG}
-        />
+        <FittedPlot figure={figure} fitting={DELTA_FITTING} />
       ) : (
         <div className="no-data">{emptyMessage}</div>
       )}
     </section>
   )
-}
+})
+
+/** Memoized for the same reason as `Figure`. */
+const UsagePlot = memo(function UsagePlot({ figure }: { figure: HandUsageFigure }) {
+  return <FittedPlot figure={figure} fitting={USAGE_FITTING} />
+})
 
 export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsProps>(
   function SituationCharts({ handHistories }, ref) {
@@ -201,6 +219,9 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
       from: HandHistory[]
     } | null>(null)
 
+    const [progress, setProgress] = useState({ done: 0, of: handHistories })
+    const [failedFor, setFailedFor] = useState<HandHistory[] | null>(null)
+
     const hasHands = handHistories.length > 0
 
     useEffect(() => {
@@ -208,15 +229,28 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
       // hand, for as long as the first real upload takes to classify.
       if (!hasHands) return
       let cancelled = false
-      classifyHandHistories(handHistories).then(classification => {
-        if (!cancelled) setBuilt({ classification, from: handHistories })
+      classifyHandHistories(handHistories, done => {
+        if (!cancelled) setProgress({ done, of: handHistories })
       })
+        .then(classification => {
+          if (!cancelled) setBuilt({ classification, from: handHistories })
+        })
+        .catch(err => {
+          console.error('Classifying hands failed:', err)
+          if (!cancelled) setFailedFor(handHistories)
+        })
       return () => {
         cancelled = true
       }
     }, [handHistories, hasHands])
 
-    const isComputing = hasHands && (built === null || built.from !== handHistories)
+    const hasFailed = failedFor === handHistories
+    // After a failure there is nothing to show or export: the charts of an earlier upload would
+    // pass for charts of everything loaded.
+    const shown = hasFailed ? null : built
+    const isComputing = hasHands && !hasFailed && built?.from !== handHistories
+    // Progress left over from an earlier upload says nothing about this one.
+    const done = progress.of === handHistories ? progress.done : 0
 
     const usageTallies = useMemo(
       () => (built === null ? null : tallyHandUsage(built.classification.firstDecisions)),
@@ -256,10 +290,10 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
 
     useImperativeHandle(ref, () => ({
       getExportPayload(): SituationExport | null {
-        if (built === null || usageTallies === null) return null
+        if (shown === null || usageTallies === null) return null
 
         return {
-          rows: exportableSituations(built.classification.situations),
+          rows: exportableSituations(shown.classification.situations),
           usage: usageTallies,
           usagePosition,
           // Whatever is on screen right now: the file opens showing the chart you exported,
@@ -274,7 +308,7 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
             ...(en as Record<string, string>),
             ...(i18n.getResourceBundle(i18n.resolvedLanguage ?? 'en', 'translation') ?? {}),
           },
-          droppedHands: built.classification.droppedHands,
+          droppedHands: shown.classification.droppedHands,
         }
       },
       isComputing() {
@@ -288,7 +322,27 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
 
     return (
       <div className="charts-container">
-        {usage && (
+        {hasFailed && (
+          <div className="chart-error" role="alert">
+            <p>{t('chart.situation.failed')}</p>
+          </div>
+        )}
+
+        {isComputing && (
+          <div className="chart-loading">
+            <div className="progress-bar">
+              <div
+                className="progress-fill"
+                style={{ width: `${(done / handHistories.length) * 100}%` }}
+              />
+            </div>
+            <p className="progress-message">
+              {t('progress.chart.situations', { current: done, total: handHistories.length })}
+            </p>
+          </div>
+        )}
+
+        {shown && usage && (
           <section className="chart-section">
             <ChartCaption lines={usage.caption} />
             <ButtonBar
@@ -296,23 +350,28 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
               state={usagePosition}
               onChange={setUsagePosition}
             />
-            <HandUsagePlot figure={usage} />
+            <UsagePlot figure={usage} />
           </section>
         )}
 
-        <ControlThread
-          bar={<ControlBar controls={FILTER_CONTROLS} state={filters} onChange={setFilters} />}
-        >
-          {ledger && <Figure figure={ledger} emptyMessage={t('chart.situation.empty')} />}
-
-          {/* The class chart's own two controls, kept beside it rather than in the bar above:
-              they do not narrow the data, they choose which row of the ledger to open up. */}
+        {/* Not before there are charts: controls with nothing under them look broken. */}
+        {shown && ledger && handClass && (
           <ControlThread
-            bar={<ControlBar controls={SCOPE_CONTROLS} state={scope} onChange={setScope} />}
+            label={t('chart.situation.group')}
+            bar={<ControlBar controls={FILTER_CONTROLS} state={filters} onChange={setFilters} />}
           >
-            {handClass && <Figure figure={handClass} emptyMessage={t('chart.handClass.empty')} />}
+            <Figure figure={ledger} emptyMessage={t('chart.situation.empty')} />
+
+            {/* The class chart's own two controls, kept beside it rather than in the bar above:
+                they do not narrow the data, they choose which row of the ledger to open up. */}
+            <ControlThread
+              label={t('chart.handClass.group')}
+              bar={<ControlBar controls={SCOPE_CONTROLS} state={scope} onChange={setScope} />}
+            >
+              <Figure figure={handClass} emptyMessage={t('chart.handClass.empty')} />
+            </ControlThread>
           </ControlThread>
-        </ControlThread>
+        )}
       </div>
     )
   }

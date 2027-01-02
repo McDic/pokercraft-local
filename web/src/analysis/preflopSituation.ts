@@ -61,7 +61,7 @@ import {
   getHandHistoryNetProfit,
   getHandHistoryOffsetFromButton,
 } from '../types'
-import { yieldToBrowser } from '../utils'
+import { createTimeSlicer } from '../utils'
 
 /** The parser names the importing player literally; there is no hero field to consult. */
 export const HERO = 'Hero'
@@ -269,10 +269,14 @@ export interface Classification {
  *
  * Done once and memoized by the caller: every dropdown in the situation charts is then a
  * filter over this array rather than another pass over the hand histories.
+ *
+ * `onProgress` gets the number of hands done, each time the loop gives way to the browser.
  */
 export async function classifyHandHistories(
-  handHistories: HandHistory[]
+  handHistories: HandHistory[],
+  onProgress?: (done: number) => void
 ): Promise<Classification> {
+  const giveWay = createTimeSlicer()
   const situations: PreflopSituation[] = []
   const firstDecisions: PreflopSituation[] = []
   let droppedHands = 0
@@ -287,8 +291,10 @@ export async function classifyHandHistories(
     // the walk *refused* is not, so only the refusal is counted.
     if (h.actionsPreflop.some(a => a.action === 'bet')) droppedHands++
 
-    if ((i + 1) % 1000 === 0) {
-      await yieldToBrowser()
+    const pause = giveWay()
+    if (pause) {
+      onProgress?.(i + 1)
+      await pause
     }
   }
 

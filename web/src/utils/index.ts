@@ -2,4 +2,4 @@
  * Shared utilities
  */
 
-export { yieldToBrowser } from './async'
+export { createTimeSlicer, yieldToBrowser } from './async'
