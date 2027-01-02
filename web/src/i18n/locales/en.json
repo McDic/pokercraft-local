@@ -190,7 +190,7 @@
   "chart.handUsage.title": "Hand Usage: {{position}}",
   "chart.handUsage.positions": "Position",
   "chart.handUsage.caption.cells": "Each cell is a starting hand (pairs on the diagonal, suited above, offsuit below), split by how often you took each action with it. These are your own frequencies, not solver advice.",
-  "chart.handUsage.caption.grids": "\"All\" covers every hand you were dealt there, including those where someone had already limped or raised, so a hand you always open can still look mostly folded. \"Folded to me\" keeps only the hands where nobody had entered the pot, so read that one as your opening range. UTG and BB show one grid: UTG always acts first, and it is never folded to the big blind.",
+  "chart.handUsage.caption.grids": "\"All\" covers every hand you were dealt there, including those where someone had already limped or raised, so a hand you always open can still look mostly folded. \"Folded to me\" keeps only the hands where nobody had entered the pot, so read that one as your opening range. UTG and BB show one grid: UTG is almost always first to act, and it is never folded to the big blind.",
   "chart.handUsage.caption.counting": "Only your first preflop decision in each hand counts; free checks in the big blind are left out. Faded cells have fewer than {{min}} hands. Hover over a cell for exact counts, including all-ins. Seats earlier than the 8-max UTG count as UTG.",
   "chart.handUsage.caption.header": "VPIP is how often you entered the pot rather than folding. Range is the share of hand combinations (weighted 6 per pair, 4 suited, 12 offsuit) you play more than 10% of the time.",
   "chart.handUsage.grid.all": "All",

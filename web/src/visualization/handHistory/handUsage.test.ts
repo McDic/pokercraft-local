@@ -24,13 +24,14 @@ const act = (
   isAllIn = false
 ): BetAction => ({ playerId, action, amount, isAllIn })
 
-/** Three-handed, with Hero on the button or in the big blind. */
+/** Three-handed. V1 acts first of the villains, V2 second. */
 function hand(
-  seat: 'BTN' | 'BB',
+  seat: 'BTN' | 'SB' | 'BB',
   cards: [CardString, CardString],
   actions: BetAction[]
 ): HandHistory {
-  const players = seat === 'BTN' ? ['Hero', 'V1', 'V2'] : ['V1', 'V2', 'Hero']
+  const players = ['V1', 'V2']
+  players.splice(['BTN', 'SB', 'BB'].indexOf(seat), 0, 'Hero')
   return makeHandHistory('h', {
     seats: new Map(players.map((id, i) => [i + 1, [id, 2000] as [string, number]])),
     knownCards: new Map([['Hero', cards]]),
@@ -70,6 +71,15 @@ describe('buildPositionUsage', () => {
     })
     expect(aks((await usageOf(hands, BB)).all).counts).toMatchObject({ call: 1, threeBet: 1 })
     expect(aks((await usageOf(hands, null)).all).total).toBe(6)
+  })
+
+  it('tells a limped pot from a raised one', async () => {
+    const isoRaise = hand('BB', AKs, [act('V1', 'call', 20), act('V2', 'fold'), act('Hero', 'raise', 80)])
+    const overLimp = hand('SB', AKs, [act('V1', 'call', 20), act('Hero', 'call', 10)])
+    const { all, foldedTo } = await usageOf([isoRaise, overLimp], null)
+
+    expect(aks(all).counts).toEqual({ raise: 1, limp: 1, call: 0, threeBet: 0, fold: 0 })
+    expect(aks(foldedTo).total).toBe(0)
   })
 
   it('keeps only unopened pots in the folded-to grid', async () => {

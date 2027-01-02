@@ -20,7 +20,7 @@ import en from '../i18n/locales/en.json'
 import type { PreflopSituation } from '../analysis/preflopSituation'
 import { getSituationLedgerData } from '../visualization/handHistory/situationLedger'
 import { getHandClassProfitData, DEFAULT_SCOPE } from '../visualization/handHistory/handClassProfit'
-import { getHandUsageData, tallyHandUsage } from '../visualization/handHistory/handUsage'
+import { getHandUsageData, stackGrids, tallyHandUsage } from '../visualization/handHistory/handUsage'
 import { DEFAULT_FILTERS } from '../visualization/handHistory/situationFilters'
 import { exportableSituations } from './situationPayload'
 import { makeTranslator, mount } from './situationRuntime'
@@ -222,8 +222,8 @@ describe('mount', () => {
 
     pick(selects(root)[2], 'headsUp') // "Players dealt in"
 
-    // Both profit charts are filtered, and the usage grids are not, so two are redrawn — and with the *narrowed* data, not the
-    // data they were mounted with.
+    // Both profit charts are filtered, and the usage grids are not, so two are redrawn — and
+    // with the *narrowed* data, not the data they were mounted with.
     const narrowed = { ...DEFAULT_FILTERS, tableBucket: 'headsUp' as const }
     expect(drawn).toHaveLength(2)
     expect(drawn.map(d => d.el)).not.toContain(usageEl)
@@ -252,6 +252,42 @@ describe('mount', () => {
       getHandUsageData(tallyHandUsage(situations), 0, makeTranslator(strings))
         .traces
     )
+  })
+
+  it('stacks the usage grids when narrow, and ignores being hidden', () => {
+    let resize: (width: number) => void = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          resize = width => callback([{ contentRect: { width } }])
+        }
+        observe() {}
+      }
+    )
+    try {
+      const situations = corpus()
+      mount(document.createElement('div'), payload(situations))
+      const figure = getHandUsageData(tallyHandUsage(situations), null, makeTranslator(strings))
+      const sideBySide = drawn[0].layout.height
+      drawn = []
+
+      resize(1300) // wide: Plotly resizes itself
+      expect(drawn).toHaveLength(0)
+
+      resize(340)
+      expect(drawn).toHaveLength(1)
+      expect(drawn[0].layout.height).toBe(stackGrids(figure, 340).layout.height)
+
+      resize(0) // hidden, as a failed draw leaves it
+      expect(drawn).toHaveLength(1)
+
+      resize(1300)
+      expect(drawn).toHaveLength(2)
+      expect(drawn[1].layout.height).toBe(sideBySide)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('leaves the ledger alone when only the scope changes', () => {

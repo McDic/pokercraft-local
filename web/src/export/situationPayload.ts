@@ -172,8 +172,8 @@ export function unpackSituation(p: PackedSituation): PreflopSituation {
  * The decisions worth exporting: everything that is not a fold.
  *
  * Named rather than inlined at the call site so that the reason travels with it. A fold scores
- * exactly zero by construction and cannot become a row in either chart, so it is 78% of the
- * payload and 0% of the picture.
+ * exactly zero by construction and cannot become a row in either profit chart, so it would be
+ * 78% of these rows and 0% of what they draw. The hand-usage grids get folds through `usage`.
  */
 export function exportableSituations(situations: PreflopSituation[]): PackedSituation[] {
   return situations.filter(s => s.action !== 'fold').map(packSituation)

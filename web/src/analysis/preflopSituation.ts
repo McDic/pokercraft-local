@@ -98,7 +98,7 @@ export interface PreflopSituation {
   action: HeroPreflopAction
   /** Hero's action was all-in — an open-jam when `context` is `unopened`. */
   allIn: boolean
-  /** Offset from the button, clamped at -5 so 9-max UTG/UTG+1 share a bucket (as the VPIP heatmap does). */
+  /** Offset from the button, clamped at -5 so 9-max UTG/UTG+1 share a bucket. */
   heroOffset: number
   openerBucket: OpenerBucket | null
   /** Size Hero is facing, as a multiple of the big blind ("did I call a 3bb open?"). */

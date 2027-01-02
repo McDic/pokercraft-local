@@ -33,7 +33,10 @@ import {
 } from './situationFilters'
 import { FAMILIES } from './situationLedger'
 
-/** One `<select>`: what it is called, what it offers, and what picking an option means. */
+/**
+ * One `<select>` or row of buttons: what it is called, what it offers, and what picking an
+ * option means.
+ */
 export interface Control<S> {
   /** Stable across renders and languages — React needs a key, and tests need a name. */
   id: string

@@ -14,7 +14,11 @@ export function HandUsagePlot({ figure }: { figure: HandUsageFigure }) {
   // the tab is opened.
   useEffect(() => {
     if (!box.current || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    const observer = new ResizeObserver(([entry]) => {
+      // Leaving the tab hides this, which reports zero. Keeping the last real width means
+      // coming back does not rebuild the chart, and the page does not jump.
+      if (entry.contentRect.width > 0) setWidth(entry.contentRect.width)
+    })
     observer.observe(box.current)
     return () => observer.disconnect()
   }, [])

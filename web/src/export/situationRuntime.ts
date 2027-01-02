@@ -234,8 +234,10 @@ class UsageBlock {
     if (typeof ResizeObserver === 'undefined') return
     new ResizeObserver(([entry]) => {
       const width = entry.contentRect.width
+      // Zero means hidden, which is what a failed draw does to its own container. Redrawing
+      // for that could fail, hide and redraw forever.
+      if (width === 0 || width === this.width) return
       const rearranges = shouldStackGrids(width) || this.stacked
-      if (width === this.width) return
       this.width = width
       // Side by side, Plotly's own responsive resizing is enough.
       if (rearranges) this.draw()
