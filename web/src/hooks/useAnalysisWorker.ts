@@ -48,6 +48,10 @@ export interface AnalysisState {
 /**
  * The items of `newItems` whose ID is not in `existing`, each ID once. The first copy wins, so
  * uploading files together gives the same result as uploading them one by one in the same order.
+ *
+ * An ID identifies a result only within one player's files. Two players who entered the same
+ * tournament have different results under one ID, and only the first is kept: the app shows one
+ * player at a time.
  */
 function withoutDuplicates<T extends { id: string | number }>(existing: T[], newItems: T[]): T[] {
   const seen = new Set(existing.map(item => item.id))
