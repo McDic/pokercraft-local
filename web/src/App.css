@@ -308,6 +308,11 @@
   font-size: 1.25rem;
 }
 
+.chart-tabs .tab-label {
+  /* Korean otherwise wraps in the middle of a word. */
+  word-break: keep-all;
+}
+
 .chart-tabs .tab-count {
   background: #444;
   padding: 0.125rem 0.5rem;

@@ -57,7 +57,7 @@ const EXPORT_BY_TAB: Record<
   handHistory: {
     titleKey: 'export.section.handHistory',
     prefix: 'hand',
-    filename: 'handhistory',
+    filename: 'stack-equity',
   },
   situation: {
     titleKey: 'export.section.situation',
@@ -79,7 +79,7 @@ const EXPORT_BY_TAB: Record<
 /**
  * What one tab exports.
  *
- * Two shapes, not one: the tournament and hand-history tabs export *figures*, while the
+ * Two shapes, not one: the tournament and stack-and-equity tabs export *figures*, while the
  * situation tab exports the decisions behind them plus a runtime, so its filter dropdowns keep
  * working in the downloaded file. See `export/situationPayload.ts`.
  */
