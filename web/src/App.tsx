@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import './App.css'
 
@@ -15,6 +15,7 @@ import {
   SituationCharts,
   type SituationChartsRef,
   DeepDiveCharts,
+  type DeepDiveChartsRef,
   SavedFilesBar,
   ConfirmModal,
   ErrorBoundary,
@@ -26,9 +27,7 @@ import { useAnalysisWorker } from './hooks/useAnalysisWorker'
 import { useSavedFiles } from './hooks/useSavedFiles'
 
 // Export
-import { generateExportHTML, downloadHTML, type ExportChart } from './export/htmlExport'
-import type { SituationExport } from './export/situationPayload'
-import type { TranslationKey } from './i18n'
+import { generateExportHTML, downloadHTML, isPresent, type ExportSection } from './export/htmlExport'
 
 /** Local timestamp `YYYY-MM-DD_HH-MM-SS` for export filenames (colon-free for all OSes). */
 function exportTimestamp(): string {
@@ -40,61 +39,10 @@ function exportTimestamp(): string {
   )
 }
 
-/**
- * How each tab exports: its heading, its div-id prefix, and the word in the filename.
- *
- * One table rather than three ternaries, because the previous shape — "tournament, or else
- * hand history" — silently mislabelled the situation tab's export the moment a third tab
- * existed: right charts, wrong filename, wrong heading.
- */
-const EXPORT_BY_TAB: Record<
-  ChartTab,
-  { titleKey: TranslationKey; prefix: string; filename: string }
-> = {
-  tournament: {
-    titleKey: 'export.section.tournament',
-    prefix: 'tournament',
-    filename: 'tournament',
-  },
-  handHistory: {
-    titleKey: 'export.section.handHistory',
-    prefix: 'hand',
-    filename: 'stack-equity',
-  },
-  situation: {
-    titleKey: 'export.section.situation',
-    prefix: 'situation',
-    // Matches what the tab and the export heading both call it ("Preflop Situations").
-    // `prefix` is a DOM id and need not, but a filename is read by a person.
-    filename: 'preflop-situations',
-  },
-  // The Deep Dive tab has no export in v1 (its export affordance is disabled while it is
-  // active), even though its Late Registration section now draws figures. This entry only satisfies the exhaustive
-  // Record<ChartTab, …> type; it is never read at runtime.
-  deepDive: {
-    titleKey: 'export.section.deepDive',
-    prefix: 'deepdive',
-    filename: 'deep-dive',
-  },
-}
-
-/**
- * What one tab exports.
- *
- * Two shapes, not one: the tournament and stack-and-equity tabs export *figures*, while the
- * situation tab exports the decisions behind them plus a runtime, so its filter dropdowns keep
- * working in the downloaded file. See `export/situationPayload.ts`.
- */
-interface ExportRequest {
-  tab: ChartTab
-  charts: ExportChart[]
-  situation?: SituationExport
-}
-
 function App() {
   const { t, i18n } = useTranslation()
   const [activeTab, setActiveTab] = useState<ChartTab>('tournament')
-  const [pendingExport, setPendingExport] = useState<ExportRequest | null>(null)
+  const [isConfirmingExport, setIsConfirmingExport] = useState(false)
   /** An upload waiting for the user to say whether to keep its files. */
   const [pendingUpload, setPendingUpload] = useState<File[] | null>(null)
   const [isConfirmingClear, setIsConfirmingClear] = useState(false)
@@ -102,6 +50,7 @@ function App() {
   const tournamentChartsRef = useRef<TournamentChartsRef>(null)
   const handHistoryChartsRef = useRef<HandHistoryChartsRef>(null)
   const situationChartsRef = useRef<SituationChartsRef>(null)
+  const deepDiveChartsRef = useRef<DeepDiveChartsRef>(null)
 
   const {
     isLoading,
@@ -161,58 +110,57 @@ function App() {
     window.dispatchEvent(new Event('resize'))
   }, [activeTab])
 
-  // The export follows whatever language the site is currently in: the charts were
-  // built in it, so anything else would mean rebuilding every figure.
-  const language = i18n.resolvedLanguage ?? 'en'
-  const runExport = useCallback(
-    ({ tab, charts, situation }: ExportRequest) => {
-      const { titleKey, prefix, filename } = EXPORT_BY_TAB[tab]
-      const html = generateExportHTML([{ titleKey, prefix, charts, situation }], t, language)
-      downloadHTML(html, `pokercraft-${filename}-${exportTimestamp()}.html`)
-    },
-    [t, language]
-  )
+  /** Every tab that has something to export, in tab order. */
+  const collectSections = (): ExportSection[] => {
+    const sections: ExportSection[] = [
+      {
+        titleKey: 'export.section.tournament',
+        prefix: 'tournament',
+        charts: tournamentChartsRef.current?.getChartData() ?? [],
+      },
+      {
+        titleKey: 'export.section.handHistory',
+        prefix: 'stack-equity',
+        charts: handHistoryChartsRef.current?.getChartData() ?? [],
+      },
+      {
+        titleKey: 'export.section.situation',
+        prefix: 'preflop-situations',
+        charts: [],
+        situation: situationChartsRef.current?.getExportPayload() ?? undefined,
+      },
+      {
+        titleKey: 'export.section.deepDive',
+        prefix: 'deep-dive',
+        charts: [],
+        deepDive: deepDiveChartsRef.current?.getExportPayload() ?? undefined,
+      },
+    ]
+    return sections.filter(isPresent)
+  }
 
-  const handleExport = useCallback(() => {
-    // Export only the currently-active tab.
-    const isTournament = activeTab === 'tournament'
-    const activeRef = isTournament
-      ? tournamentChartsRef.current
-      : activeTab === 'handHistory'
-        ? handHistoryChartsRef.current
-        : situationChartsRef.current
+  const runExport = () => {
+    const sections = collectSections()
+    if (sections.length === 0) return
+    // The export follows whatever language the site is currently in: the charts were
+    // built in it, so anything else would mean rebuilding every figure.
+    const html = generateExportHTML(sections, t, i18n.resolvedLanguage ?? 'en')
+    downloadHTML(html, `pokercraft-${exportTimestamp()}.html`)
+  }
 
-    // The situation tab exports its data and a runtime rather than figures, so that its
-    // filters keep working offline. Everything else exports the figures it is showing.
-    const request: ExportRequest =
-      activeTab === 'situation'
-        ? {
-            tab: activeTab,
-            charts: [],
-            situation: situationChartsRef.current?.getExportPayload() ?? undefined,
-          }
-        : {
-            tab: activeTab,
-            charts:
-              (isTournament ? tournamentChartsRef.current : handHistoryChartsRef.current)
-                ?.getChartData() ?? [],
-          }
+  const handleExport = () => {
+    if (collectSections().length === 0) return
 
-    if (request.charts.length === 0 && request.situation === undefined) return
-
-    // Eager export: warn if charts may still be incomplete. This covers the chart
-    // component's own generation loop (isComputing) plus the bankroll simulation,
-    // which runs in the analysis worker (isLoading) rather than inside
-    // TournamentCharts. The analysis worker only produces tournament charts, so
-    // isLoading is only relevant to the tournament tab — gating it there avoids a
-    // false "still calculating" warning when exporting hand history during analysis.
-    if ((isTournament && isLoading) || activeRef?.isComputing()) {
-      setPendingExport(request)
-      return
-    }
-
-    runExport(request)
-  }, [activeTab, isLoading, runExport])
+    // Warn if charts may still be incomplete. Parsing and the bankroll simulation run in the
+    // analysis worker (isLoading); each tab reports the rest. Deep Dive computes synchronously.
+    const isIncomplete =
+      isLoading ||
+      [tournamentChartsRef, handHistoryChartsRef, situationChartsRef].some(ref =>
+        ref.current?.isComputing()
+      )
+    if (isIncomplete) setIsConfirmingExport(true)
+    else runExport()
+  }
 
   // Auto-switch to whichever tab is the only one with data.
   //
@@ -247,13 +195,7 @@ function App() {
   return (
     <div className="app">
       <Header
-        onExport={
-          // The Deep Dive tab has no export in v1 (it shows a table, not figures), so the
-          // export affordance is disabled while it is active.
-          activeTab !== 'deepDive' && (tournaments.length > 0 || handHistories.length > 0)
-            ? handleExport
-            : undefined
-        }
+        onExport={tournaments.length > 0 || handHistories.length > 0 ? handleExport : undefined}
       />
 
       <FileUploader
@@ -330,7 +272,11 @@ function App() {
           labelKey="errorBoundary.label.deepDiveCharts"
           resetKeys={[tournaments, handHistories]}
         >
-          <DeepDiveCharts tournaments={tournaments} handHistories={handHistories} />
+          <DeepDiveCharts
+            ref={deepDiveChartsRef}
+            tournaments={tournaments}
+            handHistories={handHistories}
+          />
         </ErrorBoundary>
       </div>
 
@@ -341,16 +287,17 @@ function App() {
       </footer>
 
       <ConfirmModal
-        open={pendingExport !== null}
+        open={isConfirmingExport}
         title={t('modal.export.title')}
         message={t('modal.export.message')}
         confirmLabel={t('modal.export.confirm')}
         cancelLabel={t('modal.cancel')}
         onConfirm={() => {
-          if (pendingExport) runExport(pendingExport)
-          setPendingExport(null)
+          setIsConfirmingExport(false)
+          // Collected now, so it includes whatever finished while the dialog was open.
+          runExport()
         }}
-        onCancel={() => setPendingExport(null)}
+        onCancel={() => setIsConfirmingExport(false)}
       />
 
       {/* Dismissing this one counts as "No thanks", so nothing is ever saved by accident. */}

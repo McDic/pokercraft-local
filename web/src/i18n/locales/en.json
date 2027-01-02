@@ -3,7 +3,7 @@
   "app.subtitle": "Poker Analytics Dashboard",
 
   "header.export": "Export HTML",
-  "header.export.tooltip": "Export the active tab's charts as HTML",
+  "header.export.tooltip": "Export all charts as one HTML file",
   "header.export.tooltipDisabled": "Load data to enable export",
   "header.github": "GitHub",
   "header.language": "Language",

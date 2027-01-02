@@ -3,17 +3,20 @@
  *
  * Most sections are pictures: traces and a layout, serialized, drawn once. The situation
  * section is not — it ships the decisions and the aggregation code, and its filter dropdowns
- * keep working after the file is downloaded. See `situationRuntime.ts`.
+ * keep working after the file is downloaded. See `situationRuntime.ts`. Nor is Deep Dive, whose
+ * table can still be sorted. See `deepDiveRuntime.ts`.
  */
 
 import type { Data, Layout } from 'plotly.js'
 import { version as plotlyVersion } from 'plotly.js/package.json'
-import runtimeSource from 'virtual:situation-runtime'
+import runtimeSource from 'virtual:export-runtime'
 import { getVersionInfo } from '../utils/version'
 import type { Translate, TranslationKey } from '../i18n'
 import type { SituationExport } from './situationPayload'
+import type { DeepDiveExport } from './deepDiveRuntime'
 import { toLightLayout } from './lightTheme'
 import controlThreadCss from '../components/controlThread.css?raw'
+import deepDiveTableCss from '../components/deepDiveTable.css?raw'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 
 export interface ExportChart {
@@ -35,24 +38,35 @@ export interface ExportChart {
 /** One heading's worth of the exported page. */
 export interface ExportSection {
   titleKey: TranslationKey
-  /** Prefix for the generated div ids; must be unique across sections on the page. */
+  /**
+   * Names the section in links (`#prefix`) and starts its div ids; must be unique on the page.
+   */
   prefix: string
   charts: ExportChart[]
   /**
    * Renders as a *live* block instead of static figures: filter controls, three charts, and
    * enough data to re-aggregate them in the downloaded file.
    *
-   * A section has one or the other, never both. The situation tab's charts only mean anything
+   * A section has figures or one live block, never both. The situation tab's charts only mean anything
    * next to the filters that produced them — an exported picture of "Open raise · SB" is a
    * different claim at 12bb than at 60bb, and a static file could not say which, let alone let
    * you change it.
    */
   situation?: SituationExport
+  /** The other live block. */
+  deepDive?: DeepDiveExport
+}
+
+/** The call that draws a live section, or null for one made of static figures. */
+function liveMount(section: ExportSection): { name: string; payload: unknown } | null {
+  if (section.situation) return { name: 'mountSituation', payload: section.situation }
+  if (section.deepDive) return { name: 'mountDeepDive', payload: section.deepDive }
+  return null
 }
 
 /** Is there anything in this section worth a heading? */
-function isPresent(section: ExportSection): boolean {
-  return section.charts.length > 0 || section.situation !== undefined
+export function isPresent(section: ExportSection): boolean {
+  return section.charts.length > 0 || liveMount(section) !== null
 }
 
 // Pinned to the installed plotly.js, so a dependency bump (say, for an advisory in the
@@ -75,6 +89,13 @@ const THEME_CSS = `
   }
   .export-header h1 { font-size: 1.75rem; color: #fff; margin-bottom: 0.25rem; }
   .export-header .meta { color: #666; font-size: 0.8rem; }
+  .section-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem 1.5rem;
+  }
+  .export-header a, .section-links a { color: #8ab4f8; }
   .section-title {
     font-size: 1.25rem;
     color: #aaa;
@@ -204,12 +225,12 @@ function buildChartDivs(charts: ExportChart[], prefix: string): string {
 function buildPlotCalls(charts: ExportChart[], prefix: string): string {
   return charts
     .map(
-      (chart, i) => `Plotly.newPlot(
+      (chart, i) => `plots.push(Plotly.newPlot(
         ${embedJson(`${prefix}-${i}`)},
         ${embedJson(chart.traces)},
         ${embedJson(toLightLayout(chart.layout))},
         ${embedJson(PLOT_CONFIG)}
-      );`
+      ));`
     )
     .join('\n      ')
 }
@@ -252,7 +273,7 @@ export function generateExportHTML(
 
   // The runtime is inlined once, and only when something needs it — it is dead weight in a
   // tournament export, which has no filters to drive.
-  const live = present.filter(s => s.situation !== undefined)
+  const hasLive = present.some(s => liveMount(s) !== null)
 
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(language)}">
@@ -261,38 +282,46 @@ export function generateExportHTML(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(t('export.title'))}</title>
   <script src="${escapeHtml(PLOTLY_CDN)}"></script>
-  <style>${THEME_CSS}${controlThreadCss}</style>
+  <style>${THEME_CSS}${controlThreadCss}${deepDiveTableCss}</style>
 </head>
 <body>
   <div class="export-header">
     <h1>${escapeHtml(t('export.heading'))}</h1>
     <div class="meta">${escapeHtml(t('export.meta.exportedOn', { timestamp }))} &middot; ${versionHtml}</div>
   </div>
+  ${
+    present.length > 1
+      ? `<nav class="section-links">${present
+          .map(s => `<a href="#${s.prefix}">${escapeHtml(t(s.titleKey))}</a>`)
+          .join('')}</nav>`
+      : ''
+  }
   ${present
     .map(
-      s => `<h2 class="section-title">${escapeHtml(t(s.titleKey))}</h2>
-      ${
-        s.situation
-          ? `<div id="${s.prefix}-app"></div>`
-          : buildChartDivs(s.charts, s.prefix)
-      }`
+      s => `<h2 class="section-title" id="${s.prefix}">${escapeHtml(t(s.titleKey))}</h2>
+      ${liveMount(s) ? `<div id="${s.prefix}-app"></div>` : buildChartDivs(s.charts, s.prefix)}`
     )
     .join('\n  ')}
-  ${live.length > 0 ? `<script>${embedScript(runtimeSource)}</script>` : ''}
+  ${hasLive ? `<script>${embedScript(runtimeSource)}</script>` : ''}
   <script>
     document.addEventListener('DOMContentLoaded', function() {
+      var plots = [];
       ${present
-        .filter(s => s.situation === undefined)
-        .map(s => buildPlotCalls(s.charts, s.prefix))
-        .join('\n      ')}
-      ${live
-        .map(
-          s => `PokercraftSituation.mount(
+        .map(s => {
+          const live = liveMount(s)
+          return live
+            ? `PokercraftExport.${live.name}(
         document.getElementById(${embedJson(`${s.prefix}-app`)}),
-        ${embedJson(s.situation)}
+        ${embedJson(live.payload)}
       );`
-        )
+            : buildPlotCalls(s.charts, s.prefix)
+        })
         .join('\n      ')}
+      // The browser followed a link to a section before the charts above it had any height.
+      Promise.all(plots).finally(function() {
+        var target = location.hash && document.getElementById(location.hash.slice(1));
+        if (target) requestAnimationFrame(function() { target.scrollIntoView(); });
+      });
     });
   </script>
 </body>

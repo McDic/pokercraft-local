@@ -16,70 +16,103 @@
  * when its own analysis found something; the tab-level empty state means *no* section did.
  */
 
-import { useMemo, useState } from 'react'
+import { forwardRef, useImperativeHandle, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FittedPlot } from './FittedPlot'
 import Plot from './plot'
 import { DELTA_FITTING } from '../visualization/fitting'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
 import type { TournamentSummary, HandHistory } from '../types'
-import type { TranslationKey } from '../i18n'
-import { analyzeFinalTables, type FinalTableRow } from '../analysis/finalTable'
+import { analyzeFinalTables } from '../analysis/finalTable'
 import { analyzeLateRegistration } from '../analysis/lateRegistration'
 import {
   getLateRegistrationData,
   getLateRegHeatmapData,
 } from '../visualization/deepDive/lateRegistration'
+import {
+  DEFAULT_SORT,
+  getFinalTableView,
+  nextSort,
+  sortMark,
+  sortRows,
+  type TableSort,
+  type TableView,
+} from '../visualization/deepDive/finalTableView'
+import type { DeepDiveExport } from '../export/deepDiveRuntime'
+import './deepDiveTable.css'
 
 interface DeepDiveChartsProps {
   tournaments: TournamentSummary[]
   handHistories: HandHistory[]
 }
 
-type SortKey = 'date' | 'tournament' | 'entrants' | 'entryRank' | 'entryChipRatio' | 'finish'
-interface SortState {
-  key: SortKey
-  dir: 'asc' | 'desc'
+export interface DeepDiveChartsRef {
+  /** What is on screen, for the exported file; null when no analysis found anything. */
+  getExportPayload: () => DeepDiveExport | null
 }
 
-// First click on a column sorts it by its most useful direction: names A→Z, chip share and field
-// size high→low, but finishing place and entry rank low→high (best first).
-const DEFAULT_DIR: Record<SortKey, 'asc' | 'desc'> = {
-  date: 'desc',
-  tournament: 'asc',
-  entrants: 'desc',
-  entryRank: 'asc',
-  entryChipRatio: 'desc',
-  finish: 'asc',
+/** The table's JSX half; `renderTable` in `export/deepDiveRuntime.ts` is the DOM half. */
+function FinalTable({
+  view,
+  sort,
+  onSort,
+}: {
+  view: TableView
+  sort: TableSort
+  onSort: (next: TableSort) => void
+}) {
+  const rows = useMemo(() => sortRows(view, sort), [view, sort])
+  return (
+    <div className="deep-dive-table-wrap">
+      <table className="deep-dive-table">
+        <thead>
+          <tr>
+            {view.columns.map((column, i) => {
+              const { ariaSort, arrow } = sortMark(sort, i)
+              return (
+                <th key={i} className={column.numeric ? 'num' : undefined} aria-sort={ariaSort}>
+                  <button
+                    className="sort-header"
+                    type="button"
+                    onClick={() => onSort(nextSort(view, sort, i))}
+                  >
+                    {column.label}
+                    <span className="sort-arrow">{arrow}</span>
+                  </button>
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(row => (
+            <tr key={row.id}>
+              {row.cells.map((cell, i) => (
+                <td key={i} className={view.columns[i].numeric ? 'num' : undefined}>
+                  {cell.text}
+                  {cell.tag && <span className="reentry-tag"> {cell.tag}</span>}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
 }
 
-function formatDate(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+function Caption({ lines }: { lines: string[] }) {
+  return lines.map((line, i) => (
+    <p key={i} className="chart-caption">
+      {line}
+    </p>
+  ))
 }
 
-function compare(a: FinalTableRow, b: FinalTableRow, key: SortKey): number {
-  switch (key) {
-    case 'date':
-      return a.startTime.getTime() - b.startTime.getTime()
-    case 'tournament':
-      return a.name.localeCompare(b.name)
-    case 'entrants':
-      return a.entrants - b.entrants
-    case 'entryRank':
-      return a.entryRank - b.entryRank
-    case 'entryChipRatio':
-      return a.entryChipRatio - b.entryChipRatio
-    case 'finish':
-      return a.finish - b.finish
-  }
-}
-
-export function DeepDiveCharts({ tournaments, handHistories }: DeepDiveChartsProps) {
+export const DeepDiveCharts = forwardRef<DeepDiveChartsRef, DeepDiveChartsProps>(
+  function DeepDiveCharts({ tournaments, handHistories }, ref) {
   const { t, i18n } = useTranslation()
-  const fmt = (n: number) => n.toLocaleString(i18n.language)
-  // Default: most recent first, matching how the analysis returns them.
-  const [sort, setSort] = useState<SortState>({ key: 'date', dir: 'desc' })
+  const [sort, setSort] = useState(DEFAULT_SORT)
 
   const result = useMemo(
     () => analyzeFinalTables(tournaments, handHistories),
@@ -100,135 +133,88 @@ export function DeepDiveCharts({ tournaments, handHistories }: DeepDiveChartsPro
     [lateReg, t]
   )
 
-  const rows = useMemo(() => {
-    const dir = sort.dir === 'asc' ? 1 : -1
-    return [...result.rows].sort((a, b) => compare(a, b, sort.key) * dir)
-  }, [result.rows, sort])
+  const view = useMemo(
+    () => getFinalTableView(result.rows, t, i18n.language),
+    [result.rows, t, i18n.language]
+  )
 
-  // Clicking the active column flips its direction; a new column starts at its default (above).
-  const onSort = (key: SortKey) =>
-    setSort(prev =>
-      prev.key === key
-        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: DEFAULT_DIR[key] }
-    )
+  const finalTableSkips =
+    result.skipped.length > 0 ? [t('deepDive.finalTable.skipped', { n: result.skipped.length })] : []
+  const lateRegSkips =
+    lateReg.skippedMismatch > 0 ? [t('deepDive.lateReg.skipped', { n: lateReg.skippedMismatch })] : []
 
-  const header = (key: SortKey, labelKey: TranslationKey, numeric = false) => {
-    const active = sort.key === key
-    return (
-      <th className={numeric ? 'num' : undefined} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-        <button type="button" className="sort-header" onClick={() => onSort(key)}>
-          {t(labelKey)}
-          <span className="sort-arrow">{active ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
-        </button>
-      </th>
-    )
+  // The app and the exported file both show these.
+  const finalTableSection = result.rows.length > 0 && {
+    title: t('deepDive.finalTable.title'),
+    caption: [
+      t('deepDive.finalTable.subtitle', { n: result.rows.length }),
+      t('deepDive.finalTable.note'),
+      ...finalTableSkips,
+    ],
+    view,
+    sort,
+  }
+  const lateRegSection = lateRegFigure && lateRegHeatmap && {
+    title: t('deepDive.lateReg.title'),
+    caption: [
+      t('deepDive.lateReg.subtitle', {
+        n: lateReg.entries.length,
+        m: lateReg.joinedTournaments,
+      }),
+      t('deepDive.lateReg.note'),
+      t('deepDive.lateReg.disclaimer'),
+      ...lateRegSkips,
+    ],
+    figure: lateRegFigure,
+    heatmap: lateRegHeatmap,
   }
 
-  if (result.rows.length === 0 && !lateRegFigure) {
+  useImperativeHandle(ref, () => ({
+    getExportPayload() {
+      if (!finalTableSection && !lateRegSection) return null
+      return {
+        finalTable: finalTableSection || undefined,
+        lateReg: lateRegSection || undefined,
+      }
+    },
+  }))
+
+  if (!finalTableSection && !lateRegSection) {
     return (
       <div className="no-data">
         {t('charts.noDeepDiveData')}
-        {result.skipped.length > 0 && (
-          <p className="chart-caption">
-            {t('deepDive.finalTable.skipped', { n: result.skipped.length })}
-          </p>
-        )}
-        {lateReg.skippedMismatch > 0 && (
-          <p className="chart-caption">
-            {t('deepDive.lateReg.skipped', { n: lateReg.skippedMismatch })}
-          </p>
-        )}
+        <Caption lines={[...finalTableSkips, ...lateRegSkips]} />
       </div>
     )
   }
 
   return (
     <div className="charts-container">
-      {result.rows.length > 0 && (
+      {finalTableSection && (
         <section className="chart-section">
-          <h3>{t('deepDive.finalTable.title')}</h3>
-          <p className="chart-caption">
-            {t('deepDive.finalTable.subtitle', { n: result.rows.length })}
-          </p>
-          <p className="chart-caption">{t('deepDive.finalTable.note')}</p>
-          {result.skipped.length > 0 && (
-            <p className="chart-caption">
-              {t('deepDive.finalTable.skipped', { n: result.skipped.length })}
-            </p>
-          )}
-          <div className="deep-dive-table-wrap">
-            <table className="deep-dive-table">
-              <thead>
-                <tr>
-                  {header('date', 'deepDive.finalTable.col.date')}
-                  {header('tournament', 'deepDive.finalTable.col.tournament')}
-                  {header('entrants', 'deepDive.finalTable.col.entrants', true)}
-                  {header('entryRank', 'deepDive.finalTable.col.entryRank', true)}
-                  {header('entryChipRatio', 'deepDive.finalTable.col.entryChipRatio', true)}
-                  {header('finish', 'deepDive.finalTable.col.finish', true)}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(r => (
-                  <tr key={r.tournamentId}>
-                    <td>{formatDate(r.startTime)}</td>
-                    <td>
-                      {r.name}
-                      {r.reentry && (
-                        <span className="reentry-tag"> {t('deepDive.finalTable.reentryTag')}</span>
-                      )}
-                    </td>
-                    <td className="num">{fmt(r.entrants)}</td>
-                    <td className="num">
-                      {r.entryRank} / {r.entrySeated}
-                    </td>
-                    <td className="num">{(r.entryChipRatio * 100).toFixed(1)}%</td>
-                    <td className="num">
-                      {r.finish} / {fmt(r.entrants)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <h3>{finalTableSection.title}</h3>
+          <Caption lines={finalTableSection.caption} />
+          <FinalTable view={view} sort={sort} onSort={setSort} />
         </section>
       )}
-      {lateRegFigure && (
+      {lateRegSection && (
         <section className="chart-section">
-          <h3>{t('deepDive.lateReg.title')}</h3>
-          <p className="chart-caption">
-            {t('deepDive.lateReg.subtitle', {
-              n: lateReg.entries.length,
-              m: lateReg.joinedTournaments,
-            })}
-          </p>
-          <p className="chart-caption">{t('deepDive.lateReg.note')}</p>
-          <p className="chart-caption">{t('deepDive.lateReg.disclaimer')}</p>
-          {lateReg.skippedMismatch > 0 && (
-            <p className="chart-caption">
-              {t('deepDive.lateReg.skipped', { n: lateReg.skippedMismatch })}
-            </p>
-          )}
-          <FittedPlot figure={lateRegFigure} fitting={DELTA_FITTING} />
-          {lateRegHeatmap && (
-            <div className="chart-subfigure">
-              {lateRegHeatmap.caption.map(line => (
-                <p key={line} className="chart-caption">
-                  {line}
-                </p>
-              ))}
-              <Plot
-                data={lateRegHeatmap.traces}
-                layout={{ ...lateRegHeatmap.layout, autosize: true }}
-                useResizeHandler
-                style={{ width: '100%', height: `${lateRegHeatmap.layout.height ?? 420}px` }}
-                config={PLOT_CONFIG}
-              />
-            </div>
-          )}
+          <h3>{lateRegSection.title}</h3>
+          <Caption lines={lateRegSection.caption} />
+          <FittedPlot figure={lateRegSection.figure} fitting={DELTA_FITTING} />
+          <div className="chart-subfigure">
+            <Caption lines={lateRegSection.heatmap.caption} />
+            <Plot
+              data={lateRegSection.heatmap.traces}
+              layout={{ ...lateRegSection.heatmap.layout, autosize: true }}
+              useResizeHandler
+              style={{ width: '100%', height: `${lateRegSection.heatmap.layout.height ?? 420}px` }}
+              config={PLOT_CONFIG}
+            />
+          </div>
         </section>
       )}
     </div>
   )
-}
+  }
+)
