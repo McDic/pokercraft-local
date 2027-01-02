@@ -183,7 +183,7 @@ describe('mount', () => {
 
     const ledger = getSituationLedgerData(situations, DEFAULT_FILTERS, t, 0)
     const handClass = getHandClassProfitData(situations, DEFAULT_FILTERS, DEFAULT_SCOPE, t)
-    const usage = getHandUsageData(tallyHandUsage(situations), DEFAULT_FILTERS, null, t)
+    const usage = getHandUsageData(tallyHandUsage(situations), null, t)
 
     expect(drawn).toHaveLength(3)
 
@@ -208,7 +208,7 @@ describe('mount', () => {
     // Four filters, then the class chart's two scope controls.
     expect(selects(root)).toHaveLength(6)
     // The file opens showing the chart that was exported, not a default one.
-    expect(selects(root)[0].value).toBe('short')
+    expect(selects(root)[1].value).toBe('short')
   })
 
   it('re-aggregates when a filter changes', () => {
@@ -217,21 +217,18 @@ describe('mount', () => {
     const t = makeTranslator(strings)
 
     mount(root, payload(situations))
+    const usageEl = drawn[0].el
     drawn = []
 
-    pick(selects(root)[1], 'headsUp') // "Players dealt in"
+    pick(selects(root)[2], 'headsUp') // "Players dealt in"
 
-    // Every chart is filtered by it, so all three are redrawn — and with the *narrowed* data, not the
+    // Both profit charts are filtered, and the usage grids are not, so two are redrawn — and with the *narrowed* data, not the
     // data they were mounted with.
     const narrowed = { ...DEFAULT_FILTERS, tableBucket: 'headsUp' as const }
-    expect(drawn).toHaveLength(3)
-    const tallies = tallyHandUsage(situations)
-    expect(drawn[0].traces).toEqual(getHandUsageData(tallies, narrowed, null, t).traces)
+    expect(drawn).toHaveLength(2)
+    expect(drawn.map(d => d.el)).not.toContain(usageEl)
+    expect(drawn[0].traces).toEqual(getSituationLedgerData(situations, narrowed, t, 0).traces)
     expect(drawn[0].traces).not.toEqual(
-      getHandUsageData(tallies, DEFAULT_FILTERS, null, t).traces
-    )
-    expect(drawn[1].traces).toEqual(getSituationLedgerData(situations, narrowed, t, 0).traces)
-    expect(drawn[1].traces).not.toEqual(
       getSituationLedgerData(situations, DEFAULT_FILTERS, t, 0).traces
     )
   })
@@ -252,21 +249,9 @@ describe('mount', () => {
     expect(pressed()).toEqual(['BTN'])
     expect(drawn).toHaveLength(1)
     expect(drawn[0].traces).toEqual(
-      getHandUsageData(tallyHandUsage(situations), DEFAULT_FILTERS, 0, makeTranslator(strings))
+      getHandUsageData(tallyHandUsage(situations), 0, makeTranslator(strings))
         .traces
     )
-  })
-
-  it('leaves the usage grids alone when a profit-only filter changes', () => {
-    const root = document.createElement('div')
-    mount(root, payload(corpus()))
-    const usageEl = drawn[0].el
-    drawn = []
-
-    pick(selects(root)[2], 'lp') // "Opponent's raise from"
-
-    expect(drawn).toHaveLength(2)
-    expect(drawn.map(d => d.el)).not.toContain(usageEl)
   })
 
   it('leaves the ledger alone when only the scope changes', () => {

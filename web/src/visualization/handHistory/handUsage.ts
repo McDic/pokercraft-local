@@ -29,7 +29,7 @@
  * ## Tallies
  *
  * The grids need folds, which the exported file otherwise leaves out because they are most of
- * its bytes. So hands are first counted by everything a grid can be split or filtered by, and
+ * its bytes. So hands are first counted by everything a grid can be split by, and
  * both the app and the exported file draw from those counts.
  */
 
@@ -37,13 +37,6 @@ import type { Data, Layout, Shape } from 'plotly.js'
 import type { PreflopSituation } from '../../analysis/preflopSituation'
 import type { Translate, TranslationKey } from '../../i18n'
 import { SCOPE_POSITION_KEYS } from './handClassProfit'
-import type { SituationFilters } from './situationFilters'
-import {
-  STACK_BUCKET_KEYS,
-  TABLE_BUCKET_KEYS,
-  stackBucketOf,
-  tableBucketOf,
-} from './situationFilters'
 
 /** In drawing order, left to right within a cell. */
 export const USAGE_ACTIONS = ['threeBet', 'raise', 'call', 'limp', 'fold'] as const
@@ -103,9 +96,6 @@ export interface HandUsageFigure {
   caption: string[]
 }
 
-/** The filters the grids obey. The others only make sense for the profit charts. */
-export type UsageFilters = Pick<SituationFilters, 'stackBucket' | 'tableBucket'>
-
 function emptyGrid(): UsageGrid {
   const zeros = () => ({ threeBet: 0, raise: 0, call: 0, limp: 0, fold: 0 })
   return Array.from({ length: SIZE }, () =>
@@ -138,8 +128,6 @@ export function usageActionOf(s: PreflopSituation): UsageAction | null {
 }
 
 const OFFSETS = SCOPE_POSITION_KEYS.flatMap(([offset]) => (offset === null ? [] : [offset]))
-const STACKS = STACK_BUCKET_KEYS.map(([bucket]) => bucket)
-const TABLES = TABLE_BUCKET_KEYS.map(([bucket]) => bucket)
 
 /**
  * Hands that look the same to the grids, counted: `[code, hands]`.
@@ -150,7 +138,7 @@ const TABLES = TABLE_BUCKET_KEYS.map(([bucket]) => bucket)
 export type UsageTally = [code: number, hands: number]
 
 /** How many values each packed field can take, in packing order. */
-const RADICES = [OFFSETS.length, SIZE, SIZE, USAGE_ACTIONS.length, STACKS.length, TABLES.length, 2, 2]
+const RADICES = [OFFSETS.length, SIZE, SIZE, USAGE_ACTIONS.length, 2, 2]
 
 function encode(fields: number[]): number {
   return fields.reduce((code, field, i) => code * RADICES[i] + field, 0)
@@ -178,8 +166,6 @@ export function tallyHandUsage(firstDecisions: PreflopSituation[]): UsageTally[]
       offset,
       ...index,
       USAGE_ACTIONS.indexOf(action),
-      STACKS.indexOf(stackBucketOf(s.heroStackBB)),
-      TABLES.indexOf(tableBucketOf(s.tableSize)),
       s.context === 'unopened' ? 1 : 0,
       s.allIn ? 1 : 0,
     ])
@@ -191,16 +177,13 @@ export function tallyHandUsage(firstDecisions: PreflopSituation[]): UsageTally[]
 /** One position's two grids; a `null` offset pools every position. */
 export function buildPositionUsage(
   tallies: UsageTally[],
-  filters: UsageFilters,
   heroOffset: number | null
 ): PositionUsage {
   const usage: PositionUsage = { all: emptyGrid(), foldedTo: emptyGrid() }
 
   for (const [code, hands] of tallies) {
-    const [offset, row, col, action, stack, table, unopened, allIn] = decode(code)
+    const [offset, row, col, action, unopened, allIn] = decode(code)
     if (heroOffset !== null && OFFSETS[offset] !== heroOffset) continue
-    if (filters.stackBucket !== 'any' && STACKS[stack] !== filters.stackBucket) continue
-    if (filters.tableBucket !== 'any' && TABLES[table] !== filters.tableBucket) continue
 
     for (const grid of unopened ? [usage.all, usage.foldedTo] : [usage.all]) {
       const cell = grid[row][col]
@@ -360,11 +343,10 @@ function gridLines(axis: string): Partial<Shape>[] {
 
 export function getHandUsageData(
   tallies: UsageTally[],
-  filters: UsageFilters,
   offset: number | null,
   t: Translate
 ): HandUsageFigure {
-  const usage = buildPositionUsage(tallies, filters, offset)
+  const usage = buildPositionUsage(tallies, offset)
   const position = t(
     SCOPE_POSITION_KEYS.find(([o]) => o === offset)?.[1] ?? 'position.all'
   )

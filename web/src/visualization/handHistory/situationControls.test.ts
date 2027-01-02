@@ -11,16 +11,9 @@
 import { describe, it, expect } from 'vitest'
 import { identityT } from '../../test/i18n'
 import type { Control } from './situationControls'
-import {
-  PROFIT_FILTER_CONTROLS,
-  SCOPE_CONTROLS,
-  SHARED_FILTER_CONTROLS,
-  USAGE_POSITION_CONTROL,
-} from './situationControls'
+import { FILTER_CONTROLS, SCOPE_CONTROLS, USAGE_POSITION_CONTROL } from './situationControls'
 import { DEFAULT_FILTERS } from './situationFilters'
 import { DEFAULT_SCOPE } from './handClassProfit'
-
-const FILTER_CONTROLS = [...SHARED_FILTER_CONTROLS, ...PROFIT_FILTER_CONTROLS]
 
 /**
  * Pick every option, and check the control then says you picked it.

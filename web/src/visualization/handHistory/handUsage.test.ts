@@ -3,7 +3,7 @@ import type { BetAction, CardString, HandHistory } from '../../types'
 import { makeHandHistory } from '../../test/fixtures'
 import { identityT } from '../../test/i18n'
 import { classifyHandHistories } from '../../analysis/preflopSituation'
-import type { UsageCell, UsageFilters } from './handUsage'
+import type { UsageCell } from './handUsage'
 import {
   MIN_CELL_HANDS,
   buildPositionUsage,
@@ -13,7 +13,6 @@ import {
   summarizeGrid,
   tallyHandUsage,
 } from './handUsage'
-import { DEFAULT_FILTERS } from './situationFilters'
 
 const BTN = 0
 const BB = 2
@@ -51,14 +50,11 @@ const freeCheck = hand('BB', AKs, [act('V1', 'call', 20), act('V2', 'fold'), act
 const tally = async (hands: HandHistory[]) =>
   tallyHandUsage((await classifyHandHistories(hands)).firstDecisions)
 
-const usageOf = async (
-  hands: HandHistory[],
-  offset: number | null,
-  filters: UsageFilters = DEFAULT_FILTERS
-) => buildPositionUsage(await tally(hands), filters, offset)
+const usageOf = async (hands: HandHistory[], offset: number | null) =>
+  buildPositionUsage(await tally(hands), offset)
 
 const figureOf = async (hands: HandHistory[], offset: number | null) =>
-  getHandUsageData(await tally(hands), DEFAULT_FILTERS, offset, identityT)
+  getHandUsageData(await tally(hands), offset, identityT)
 
 /** AKs: row A, column K. */
 const aks = (grid: UsageCell[][]) => grid[0][1]
@@ -111,20 +107,6 @@ describe('buildPositionUsage', () => {
       BTN
     )
     expect([all[0][1].total, all[1][0].total, all[0][0].total]).toEqual([1, 1, 1])
-  })
-
-  it('filters by stack depth and table size', async () => {
-    // Three-handed, 2000 chips at a big blind of 20 or 200: 100bb and 10bb.
-    const short = { ...open, bb: 200 }
-    const total = async (filters: Partial<UsageFilters>) =>
-      aks((await usageOf([open, short], BTN, { ...DEFAULT_FILTERS, ...filters })).all).total
-
-    expect(await total({})).toBe(2)
-    expect(await total({ stackBucket: 'deep' })).toBe(1)
-    expect(await total({ stackBucket: 'short' })).toBe(1)
-    expect(await total({ stackBucket: 'mid' })).toBe(0)
-    expect(await total({ tableBucket: 'shorthanded' })).toBe(2)
-    expect(await total({ tableBucket: 'headsUp' })).toBe(0)
   })
 })
 

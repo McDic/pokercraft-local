@@ -85,8 +85,15 @@ function bucketControl<S, B extends string>(
   }
 }
 
-/** The filters every chart in the tab obeys, the hand-usage grids included. */
-export const SHARED_FILTER_CONTROLS: Array<Control<SituationFilters>> = [
+/** The filters both profit charts obey. The hand-usage grids are independent of them. */
+export const FILTER_CONTROLS: Array<Control<SituationFilters>> = [
+  bucketControl<SituationFilters, OpenerBucket>(
+    'opener',
+    'chart.situation.filter.opener',
+    OPENER_BUCKET_KEYS,
+    f => f.openerBucket,
+    (f, openerBucket) => ({ ...f, openerBucket })
+  ),
   bucketControl<SituationFilters, StackBucket>(
     'stack',
     'chart.situation.filter.stack',
@@ -100,22 +107,6 @@ export const SHARED_FILTER_CONTROLS: Array<Control<SituationFilters>> = [
     TABLE_BUCKET_KEYS,
     f => f.tableBucket,
     (f, tableBucket) => ({ ...f, tableBucket })
-  ),
-]
-
-/**
- * The filters only the two profit charts obey, shown beside them for that reason.
- *
- * An opener cannot narrow "Folded to me", where nobody has raised; and the grids have their
- * own way of marking a small sample, which is to fade the cell.
- */
-export const PROFIT_FILTER_CONTROLS: Array<Control<SituationFilters>> = [
-  bucketControl<SituationFilters, OpenerBucket>(
-    'opener',
-    'chart.situation.filter.opener',
-    OPENER_BUCKET_KEYS,
-    f => f.openerBucket,
-    (f, openerBucket) => ({ ...f, openerBucket })
   ),
   {
     id: 'minSample',

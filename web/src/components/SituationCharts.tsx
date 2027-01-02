@@ -6,9 +6,9 @@
  *
  *   situations — classify every hand into the decisions Hero faced. Depends on the hand
  *                histories and nothing else. O(hands), done exactly once.
- *   figures    — the usage grids, the ledger and the class chart. Depend on the situations, the filters, and
- *                the language. Pure, and a filter change is a re-aggregate over an array in
- *                memory.
+ *   figures    — the usage grids, the ledger and the class chart. Depend on the situations,
+ *                the language, and their own controls (the filters, for the last two). Pure,
+ *                and a filter change is a re-aggregate over an array in memory.
  *
  * Classifying inside the figure layer would work and would be wrong: every dropdown would
  * re-walk the whole hand history, and a session is tens of thousands of hands.
@@ -35,9 +35,8 @@ import type { SituationFilters } from '../visualization/handHistory/situationFil
 import { DEFAULT_FILTERS } from '../visualization/handHistory/situationFilters'
 import type { Control } from '../visualization/handHistory/situationControls'
 import {
-  PROFIT_FILTER_CONTROLS,
+  FILTER_CONTROLS,
   SCOPE_CONTROLS,
-  SHARED_FILTER_CONTROLS,
   USAGE_POSITION_CONTROL,
 } from '../visualization/handHistory/situationControls'
 import { getHandUsageData, tallyHandUsage } from '../visualization/handHistory/handUsage'
@@ -198,14 +197,12 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
       [built]
     )
 
-    // Only the two filters it obeys, so the profit charts' own filters do not redraw it.
-    const { stackBucket, tableBucket } = filters
     const usage = useMemo(
       () =>
         usageTallies === null
           ? null
-          : getHandUsageData(usageTallies, { stackBucket, tableBucket }, usagePosition, t),
-      [usageTallies, stackBucket, tableBucket, usagePosition, t]
+          : getHandUsageData(usageTallies, usagePosition, t),
+      [usageTallies, usagePosition, t]
     )
 
     const ledger = useMemo(
@@ -265,8 +262,6 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
 
     return (
       <div className="charts-container">
-        <ControlBar controls={SHARED_FILTER_CONTROLS} state={filters} onChange={setFilters} />
-
         {usage && (
           <section className="chart-section">
             <ChartCaption lines={usage.caption} />
@@ -279,7 +274,7 @@ export const SituationCharts = forwardRef<SituationChartsRef, SituationChartsPro
           </section>
         )}
 
-        <ControlBar controls={PROFIT_FILTER_CONTROLS} state={filters} onChange={setFilters} />
+        <ControlBar controls={FILTER_CONTROLS} state={filters} onChange={setFilters} />
 
         {ledger && <Figure figure={ledger} emptyMessage={t('chart.situation.empty')} />}
 

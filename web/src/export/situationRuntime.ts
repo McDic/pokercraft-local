@@ -35,9 +35,8 @@ import { getHandClassProfitData } from '../visualization/handHistory/handClassPr
 import type { SituationFilters } from '../visualization/handHistory/situationFilters'
 import type { Control } from '../visualization/handHistory/situationControls'
 import {
-  PROFIT_FILTER_CONTROLS,
+  FILTER_CONTROLS,
   SCOPE_CONTROLS,
-  SHARED_FILTER_CONTROLS,
   USAGE_POSITION_CONTROL,
 } from '../visualization/handHistory/situationControls'
 import type { HandUsageFigure } from '../visualization/handHistory/handUsage'
@@ -282,7 +281,7 @@ export function mount(root: HTMLElement, payload: SituationExport): void {
   const handClass = new FigureBlock(() => t('chart.handClass.empty'))
 
   function redrawUsage(): void {
-    usage.render(getHandUsageData(payload.usage, filters, usagePosition, t))
+    usage.render(getHandUsageData(payload.usage, usagePosition, t))
   }
 
   function redrawProfit(): void {
@@ -295,19 +294,8 @@ export function mount(root: HTMLElement, payload: SituationExport): void {
     handClass.render(getHandClassProfitData(situations, filters, scope, t))
   }
 
-  const sharedFilterBar = renderControls(
-    SHARED_FILTER_CONTROLS,
-    () => filters,
-    t,
-    next => {
-      filters = next
-      redrawUsage()
-      redrawProfit()
-    }
-  )
-
-  const profitFilterBar = renderControls(
-    PROFIT_FILTER_CONTROLS,
+  const filterBar = renderControls(
+    FILTER_CONTROLS,
     () => filters,
     t,
     next => {
@@ -328,9 +316,8 @@ export function mount(root: HTMLElement, payload: SituationExport): void {
   )
 
   root.append(
-    sharedFilterBar,
     usage.root,
-    profitFilterBar,
+    filterBar,
     ledger.root,
     scopeBar,
     handClass.root
