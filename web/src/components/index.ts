@@ -4,6 +4,7 @@
 
 export { Header } from './Header'
 export { FileUploader } from './FileUploader'
+export { SavedFilesBar } from './SavedFilesBar'
 export { ChartTabs, type ChartTab } from './ChartTabs'
 export { TournamentCharts, type TournamentChartsRef } from './TournamentCharts'
 export { HandHistoryCharts, type HandHistoryChartsRef } from './HandHistoryCharts'

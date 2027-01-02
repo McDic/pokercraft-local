@@ -455,3 +455,12 @@ export interface ParseResult {
   handHistories: HandHistory[]
   errors: string[]
 }
+
+/** A `ParseResult` that can be traced back to the uploaded files. */
+export interface LoadResult extends ParseResult {
+  /**
+   * How many of the tournaments and hands came from each uploaded file. Both lists are in file
+   * order, so these are consecutive runs of them.
+   */
+  countsByFile: { tournaments: number; handHistories: number }[]
+}

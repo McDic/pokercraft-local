@@ -9,7 +9,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import type { TournamentSummary, HandHistory } from '../types'
+import type { TournamentSummary, HandHistory, LoadResult } from '../types'
 import type {
   WorkerMessage,
   WorkerProgress,
@@ -89,12 +89,29 @@ export function mergeHandHistories(
   )
 }
 
+/** The files that brought at least one tournament or hand not loaded before, by an earlier file or upload. */
+export function filesWithNewData(
+  files: File[],
+  parsed: LoadResult,
+  existing: { tournaments: TournamentSummary[]; handHistories: HandHistory[] }
+): File[] {
+  const newTournaments = new Set(withoutDuplicates(existing.tournaments, parsed.tournaments))
+  const newHands = new Set(withoutDuplicates(existing.handHistories, parsed.handHistories))
+  let tournamentEnd = 0
+  let handEnd = 0
+  return files.filter((_, i) => {
+    const counts = parsed.countsByFile[i]
+    const tournaments = parsed.tournaments.slice(tournamentEnd, (tournamentEnd += counts.tournaments))
+    const hands = parsed.handHistories.slice(handEnd, (handEnd += counts.handHistories))
+    return tournaments.some(t => newTournaments.has(t)) || hands.some(h => newHands.has(h))
+  })
+}
+
 export interface UseAnalysisWorkerReturn extends AnalysisState {
   /** Derived: any worker task in flight (parse or analyze). Kept for consumers that mean "busy". */
   isLoading: boolean
   parseFiles: (files: FileList | File[], allowFreerolls?: boolean) => void
   runAnalysis: () => void
-  reset: () => void
 }
 
 const initialState: AnalysisState = {
@@ -132,7 +149,8 @@ function newWorker(): Worker {
   return new Worker(new URL('../workers/analysisWorker.ts', import.meta.url), { type: 'module' })
 }
 
-export function useAnalysisWorker(): UseAnalysisWorkerReturn {
+/** `onNewData` gets the uploaded files that brought new data, once they have been parsed. */
+export function useAnalysisWorker(onNewData?: (files: File[]) => void): UseAnalysisWorkerReturn {
   const [state, setState] = useState<AnalysisState>(initialState)
 
   // Two independent workers. Each serializes its own tasks; the two run concurrently.
@@ -142,6 +160,7 @@ export function useAnalysisWorker(): UseAnalysisWorkerReturn {
   // Parse worker: files that arrive mid-parse queue here and post when it frees.
   const parseBusyRef = useRef(false)
   const pendingFilesRef = useRef<File[]>([])
+  const parsingFilesRef = useRef<File[]>([])
   const pendingAllowFreerollsRef = useRef(false)
 
   // Analyze worker: a re-analyze requested mid-run is collapsed to one pending flag and re-run
@@ -149,6 +168,17 @@ export function useAnalysisWorker(): UseAnalysisWorkerReturn {
   const analyzeBusyRef = useRef(false)
   const reanalyzePendingRef = useRef(false)
   const tournamentsRef = useRef<TournamentSummary[]>([])
+
+  // Everything loaded so far. Parse results are merged here rather than in a state updater, which
+  // has to be pure and so could not report the files that brought new data.
+  const loadedRef = useRef<{ tournaments: TournamentSummary[]; handHistories: HandHistory[] }>({
+    tournaments: [],
+    handHistories: [],
+  })
+  const onNewDataRef = useRef(onNewData)
+  useEffect(() => {
+    onNewDataRef.current = onNewData
+  }, [onNewData])
 
   // The set a queued analyze posts — kept current with the merged state.
   useEffect(() => {
@@ -166,6 +196,7 @@ export function useAnalysisWorker(): UseAnalysisWorkerReturn {
     const files = pendingFilesRef.current
     const allowFreerolls = pendingAllowFreerollsRef.current
     pendingFilesRef.current = []
+    parsingFilesRef.current = files
     parseBusyRef.current = true
     setState(prev => ({
       ...prev,
@@ -212,6 +243,8 @@ export function useAnalysisWorker(): UseAnalysisWorkerReturn {
         setState(prev => ({ ...prev, parseProgress: toProgress(data as WorkerProgress) }))
       } else if (data.type === 'result') {
         const result = data as WorkerResult
+        const files = parsingFilesRef.current
+        parsingFilesRef.current = []
         parseBusyRef.current = false
         if (result.error) {
           setState(prev => ({
@@ -221,18 +254,23 @@ export function useAnalysisWorker(): UseAnalysisWorkerReturn {
             errors: [...prev.errors, result.error!],
           }))
         } else if (result.parseResult) {
-          setState(prev => {
-            const parsed = result.parseResult!
-            return {
-              ...prev,
-              isParsing: false,
-              parseProgress: null,
-              tournaments: mergeTournaments(prev.tournaments, parsed.tournaments),
-              handHistories: mergeHandHistories(prev.handHistories, parsed.handHistories),
-              errors: [...prev.errors, ...parsed.errors],
-              wasmVersion: result.wasmVersion || prev.wasmVersion,
-            }
-          })
+          const parsed = result.parseResult
+          const existing = loadedRef.current
+          const loaded = {
+            tournaments: mergeTournaments(existing.tournaments, parsed.tournaments),
+            handHistories: mergeHandHistories(existing.handHistories, parsed.handHistories),
+          }
+          loadedRef.current = loaded
+          setState(prev => ({
+            ...prev,
+            ...loaded,
+            isParsing: false,
+            parseProgress: null,
+            errors: [...prev.errors, ...parsed.errors],
+            wasmVersion: result.wasmVersion || prev.wasmVersion,
+          }))
+          const added = filesWithNewData(files, parsed, existing)
+          if (added.length > 0) onNewDataRef.current?.(added)
         }
         pumpParse() // next queued parse, if any
       }
@@ -321,19 +359,10 @@ export function useAnalysisWorker(): UseAnalysisWorkerReturn {
     pumpAnalyze()
   }, [pumpAnalyze])
 
-  const reset = useCallback(() => {
-    parseBusyRef.current = false
-    analyzeBusyRef.current = false
-    pendingFilesRef.current = []
-    reanalyzePendingRef.current = false
-    setState(initialState)
-  }, [])
-
   return {
     ...state,
     isLoading: state.isParsing || state.isAnalyzing,
     parseFiles,
     runAnalysis,
-    reset,
   }
 }
