@@ -97,15 +97,6 @@ describe('generateExportHTML', () => {
     expect(html).toContain('"gridcolor":"#ddd"')
   })
 
-  it('links to each section when there are several', () => {
-    const second = section({ titleKey: 'export.section.handHistory', prefix: 'stack-equity' })
-    const html = generateExportHTML([section(), second], identityT, 'en')
-
-    expect(html).toContain('<a href="#stack-equity">export.section.handHistory</a>')
-    expect(html).toContain('id="stack-equity">export.section.handHistory</h2>')
-    expect(generateExportHTML([second], identityT, 'en')).not.toContain('<nav')
-  })
-
   it('mounts Deep Dive with the table styles it needs', () => {
     const html = generateExportHTML(
       [

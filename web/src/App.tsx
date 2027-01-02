@@ -145,7 +145,7 @@ function App() {
     // The export follows whatever language the site is currently in: the charts were
     // built in it, so anything else would mean rebuilding every figure.
     const html = generateExportHTML(sections, t, i18n.resolvedLanguage ?? 'en')
-    downloadHTML(html, `pokercraft-${exportTimestamp()}.html`)
+    downloadHTML(html, `pokercraft-local-${exportTimestamp()}.html`)
   }
 
   const handleExport = () => {

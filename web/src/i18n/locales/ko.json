@@ -266,6 +266,8 @@
   "export.title": "Pokercraft Local - 내보낸 차트",
   "export.heading": "Pokercraft Local",
   "export.meta.exportedOn": "{{timestamp}}에 내보냄",
+  "export.madeBy": "McDic 제작",
+  "export.openApp": "내 기록 분석하기",
   "export.sections": "섹션",
   "export.section.tournament": "토너먼트 결과 분석",
   "export.section.handHistory": "스택 & 에퀴티 분석",

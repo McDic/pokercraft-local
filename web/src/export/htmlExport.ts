@@ -11,10 +11,12 @@ import type { Data, Layout } from 'plotly.js'
 import { version as plotlyVersion } from 'plotly.js/package.json'
 import runtimeSource from 'virtual:export-runtime'
 import { getVersionInfo } from '../utils/version'
+import { APP_URL, AUTHOR_URL, REPO_URL } from '../utils/links'
 import type { Translate, TranslationKey } from '../i18n'
 import type { SituationExport } from './situationPayload'
 import type { DeepDiveExport } from './deepDiveRuntime'
 import { toLightLayout } from './lightTheme'
+import chartTabsCss from '../components/chartTabs.css?raw'
 import controlThreadCss from '../components/controlThread.css?raw'
 import deepDiveTableCss from '../components/deepDiveTable.css?raw'
 import { PLOT_CONFIG } from '../visualization/plotConfig'
@@ -39,7 +41,7 @@ export interface ExportChart {
 export interface ExportSection {
   titleKey: TranslationKey
   /**
-   * Names the section in links (`#prefix`) and starts its div ids; must be unique on the page.
+   * Names the section's tab in the address (`#prefix`) and starts its div ids; must be unique on the page.
    */
   prefix: string
   charts: ExportChart[]
@@ -89,13 +91,11 @@ const THEME_CSS = `
   }
   .export-header h1 { font-size: 1.75rem; color: #fff; margin-bottom: 0.25rem; }
   .export-header .meta { color: #666; font-size: 0.8rem; }
-  .section-links {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.5rem 1.5rem;
-  }
-  .export-header a, .section-links a { color: #8ab4f8; }
+  .export-header h1 a { color: inherit; text-decoration: none; }
+  .export-header .meta a, .export-header .credits a { color: #8ab4f8; }
+  .export-header .credits { margin: 0.5rem 0; }
+  .export-header .credits a:first-child { color: #fff; font-weight: 600; }
+  .chart-tabs .tab { text-decoration: none; }
   .section-title {
     font-size: 1.25rem;
     color: #aaa;
@@ -235,6 +235,10 @@ function buildPlotCalls(charts: ExportChart[], prefix: string): string {
     .join('\n      ')
 }
 
+function externalLink(url: string, text: string): string {
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`
+}
+
 /**
  * The bundled runtime, made safe to sit inside a `<script>` element.
  *
@@ -263,7 +267,7 @@ export function generateExportHTML(
   const timestamp = new Date().toLocaleString(language)
   const version = getVersionInfo(t)
   const versionHtml = version.url
-    ? `<a href="${escapeHtml(version.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(version.text)}</a>`
+    ? externalLink(version.url, version.text)
     : escapeHtml(version.text)
 
   // A list rather than one parameter per section: the export follows the tabs, and a
@@ -282,30 +286,36 @@ export function generateExportHTML(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(t('export.title'))}</title>
   <script src="${escapeHtml(PLOTLY_CDN)}"></script>
-  <style>${THEME_CSS}${controlThreadCss}${deepDiveTableCss}</style>
+  <style>${THEME_CSS}${chartTabsCss}${controlThreadCss}${deepDiveTableCss}</style>
 </head>
 <body>
   <div class="export-header">
-    <h1>${escapeHtml(t('export.heading'))}</h1>
+    <h1>${externalLink(APP_URL, t('export.heading'))}</h1>
+    <div class="credits">${[
+      externalLink(AUTHOR_URL, t('export.madeBy')),
+      externalLink(APP_URL, t('export.openApp')),
+      externalLink(REPO_URL, t('header.github')),
+    ].join(' &middot; ')}</div>
     <div class="meta">${escapeHtml(t('export.meta.exportedOn', { timestamp }))} &middot; ${versionHtml}</div>
   </div>
   ${
     present.length > 1
-      ? `<nav class="section-links" aria-label="${escapeHtml(t('export.sections'))}">${present
-          .map(s => `<a href="#${s.prefix}">${escapeHtml(t(s.titleKey))}</a>`)
+      ? `<nav class="chart-tabs" aria-label="${escapeHtml(t('export.sections'))}">${present
+          .map(s => `<a class="tab" href="#${s.prefix}">${escapeHtml(t(s.titleKey))}</a>`)
           .join('')}</nav>`
       : ''
   }
   ${present
     .map(
-      s => `<h2 class="section-title" id="${s.prefix}">${escapeHtml(t(s.titleKey))}</h2>
-      ${liveMount(s) ? `<div id="${s.prefix}-app"></div>` : buildChartDivs(s.charts, s.prefix)}`
+      s => `<div id="${s.prefix}-section" hidden>
+      ${present.length > 1 ? '' : `<h2 class="section-title">${escapeHtml(t(s.titleKey))}</h2>`}
+      ${liveMount(s) ? `<div id="${s.prefix}-app"></div>` : buildChartDivs(s.charts, s.prefix)}
+    </div>`
     )
     .join('\n  ')}
   ${hasLive ? `<script>${embedScript(runtimeSource)}</script>` : ''}
   <script>
     document.addEventListener('DOMContentLoaded', function() {
-      var drawn = [];
       // One failure, such as Plotly not loading, must not take the rest of the page with it.
       function draw(id, run) {
         function fail(error) {
@@ -316,27 +326,51 @@ export function generateExportHTML(
           document.getElementById(id).append(message);
         }
         try {
-          drawn.push(Promise.resolve(run()).catch(fail));
+          Promise.resolve(run()).catch(fail);
         } catch (error) {
           fail(error);
         }
       }
+      var sections = [
       ${present
         .map(s => {
           const live = liveMount(s)
-          return live
+          const calls = live
             ? `draw(${embedJson(`${s.prefix}-app`)}, function() { PokercraftExport.${live.name}(
         document.getElementById(${embedJson(`${s.prefix}-app`)}),
         ${embedJson(live.payload)}
       ); });`
             : buildPlotCalls(s.charts, s.prefix)
+          return `{ name: ${embedJson(s.prefix)}, drawn: false, draw: function() {
+      ${calls}
+      } }`
         })
-        .join('\n      ')}
-      // The browser followed a link to a section before the charts above it had any height.
-      Promise.all(drawn).then(function() {
-        var target = location.hash && document.getElementById(location.hash.slice(1));
-        if (target) requestAnimationFrame(function() { target.scrollIntoView(); });
-      });
+        .join(',\n      ')}
+      ];
+      // The open tab is the one named in the address, so it can be linked to and the browser's
+      // back button works. No element has the bare name as its id, or a click would scroll to it.
+      function showTab() {
+        var open = sections.find(function(s) { return '#' + s.name === location.hash; }) || sections[0];
+        sections.forEach(function(s) {
+          document.getElementById(s.name + '-section').hidden = s !== open;
+        });
+        document.querySelectorAll('.chart-tabs .tab').forEach(function(tab) {
+          var isOpen = tab.getAttribute('href') === '#' + open.name;
+          tab.classList.toggle('active', isOpen);
+          if (isOpen) tab.setAttribute('aria-current', 'true');
+          else tab.removeAttribute('aria-current');
+        });
+        // Drawn when first shown: a hidden chart has no width to draw at.
+        if (!open.drawn) {
+          open.drawn = true;
+          open.draw();
+        } else {
+          // The window may have changed size while this tab was hidden.
+          window.dispatchEvent(new Event('resize'));
+        }
+      }
+      window.addEventListener('hashchange', showTab);
+      showTab();
     });
   </script>
 </body>

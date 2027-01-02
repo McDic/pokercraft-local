@@ -118,7 +118,7 @@ export default defineConfig({
     // Initializes i18next once, so components calling useTranslation() have it.
     setupFiles: ['./src/test/setup.ts'],
     // Vitest blanks CSS files unless told not to, and these are inlined into the export.
-    css: { include: /(controlThread|deepDiveTable)\.css/ },
+    css: { include: /(chartTabs|controlThread|deepDiveTable)\.css/ },
   },
   // WASM support will be added here when we integrate the Rust WASM module
 })

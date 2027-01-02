@@ -266,6 +266,8 @@
   "export.title": "Pokercraft Local - Exported Charts",
   "export.heading": "Pokercraft Local",
   "export.meta.exportedOn": "Exported on {{timestamp}}",
+  "export.madeBy": "Made by McDic",
+  "export.openApp": "Analyze your own games",
   "export.sections": "Sections",
   "export.section.tournament": "Tournament Summary",
   "export.section.handHistory": "Stack & Equity Analysis",

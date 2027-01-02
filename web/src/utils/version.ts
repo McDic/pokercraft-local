@@ -1,6 +1,6 @@
 import type { Translate } from '../i18n'
+import { REPO_URL } from './links'
 
-const REPO_URL = 'https://github.com/McDic/pokercraft-local'
 
 export interface VersionInfo {
   text: string

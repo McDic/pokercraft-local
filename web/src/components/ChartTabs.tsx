@@ -8,6 +8,7 @@
 
 import { useTranslation } from 'react-i18next'
 import type { TranslationKey } from '../i18n'
+import './chartTabs.css'
 
 export type ChartTab = 'tournament' | 'handHistory' | 'situation' | 'deepDive'
 
