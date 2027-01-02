@@ -33,6 +33,15 @@ describe('mergeTournaments', () => {
     expect(merged[0].myRank).toBe(10)
   })
 
+  it('gives the same result for files uploaded together and one by one', () => {
+    const first = [makeTournament(1, { myRank: 10, startTime: at(2) }), makeTournament(2, { startTime: at(2) })]
+    const second = [makeTournament(1, { myRank: 20, startTime: at(1) }), makeTournament(3, { startTime: at(2) })]
+
+    const together = mergeTournaments([], [...first, ...second])
+    expect(together).toEqual([first[0], first[1], second[1]])
+    expect(mergeTournaments(mergeTournaments([], first), second)).toEqual(together)
+  })
+
   // TournamentCharts treats a changed array identity as "the data changed", so a
   // merge that adds nothing must not hand back a fresh array.
   it('returns the existing array itself when nothing new is added', () => {
@@ -71,6 +80,15 @@ describe('mergeHandHistories', () => {
 
     expect(merged.map(h => h.id)).toEqual(['TM1', 'TM2'])
     expect(merged[0].level).toBe(1)
+  })
+
+  it('gives the same result for files uploaded together and one by one', () => {
+    const first = [makeHandHistory('TM1', { level: 1, datetime: at(2) }), makeHandHistory('TM2', { datetime: at(2) })]
+    const second = [makeHandHistory('TM1', { level: 2, datetime: at(1) }), makeHandHistory('TM3', { datetime: at(2) })]
+
+    const together = mergeHandHistories([], [...first, ...second])
+    expect(together).toEqual([first[0], first[1], second[1]])
+    expect(mergeHandHistories(mergeHandHistories([], first), second)).toEqual(together)
   })
 
   it('returns the existing array itself when nothing new is added', () => {
